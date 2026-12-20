@@ -1,0 +1,53 @@
+{
+  "providers": [
+    {
+      "name": "model-api",
+      "kind": "openai_compatible",
+      "base_url": "https://model.invalid",
+      "key_file": null,
+      "key_env": null,
+      "search": null,
+      "image": null,
+      "context_window": null
+    }
+  ],
+  "models": {
+    "front": {
+      "model": "front-test",
+      "effort": "high"
+    },
+    "worker": {
+      "model": "gpt-test",
+      "effort": "low"
+    },
+    "helper": {
+      "model": "helper",
+      "effort": "medium"
+    },
+    "fallback": null,
+    "context_window": 800000,
+    "max_output_tokens": 16000,
+    "handoff_check": 123000,
+    "handoff_force": 234000
+  },
+  "daemon": {
+    "port": 41001
+  },
+  "tasks": {
+    "max_concurrent": 2,
+    "timeout_hours": 3
+  },
+  "schedule": {
+    "quiet_hours": "22:00-06:00",
+    "timezone": "Asia/Shanghai"
+  },
+  "workers": {
+    "default_cwd": "/tmp/ling-test/files"
+  },
+  "chatgpt": {
+    "proxy": "http://localhost:8080",
+    "fast": [
+      "gpt-test"
+    ]
+  }
+}

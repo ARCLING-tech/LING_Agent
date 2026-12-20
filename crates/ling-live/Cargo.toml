@@ -1,0 +1,47 @@
+[package]
+name = "ling-live"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Computer Live：实时操控电脑。手（截屏、读界面、键鼠、安全检查）使用仓库内 vendor/freefall 的 FreeFall Rust 客户端库，
+# 决策端是 FreeFall 自己的 Python 程序（运行主机上装在 FreeFall 虚拟环境），模型走 LING 配置的提供方。
+[dependencies]
+ling-store = { default-features = false, path = "../ling-store" }
+anyhow.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
+uuid.workspace = true
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+ling-model = { default-features = false, path = "../ling-model" }
+freefall-client-core = { path = "../../vendor/freefall/clients/core" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# 手眼：Linux 用 freefall-linux，Windows 用 freefall-windows（macOS 的手还没接，见 src/hands_other.rs）
+freefall-linux = { path = "../../vendor/freefall/clients/linux" }
+# 开工时用 XTest 把鼠标原地挪一下，退掉 GNOME 空闲后的时钟遮罩（跟 FreeFall 用同一版）
+x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
+
+[target.'cfg(windows)'.dependencies]
+freefall-windows = { path = "../../vendor/freefall/clients/windows" }
+# 把截屏库钉在内存里、打字改粘贴（跟 freefall-windows 同一版，见 src/hands_windows.rs）
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_DataExchange", "Win32_System_Memory"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# 手眼：macOS 用 Cua 的 platform-macos（ScreenCaptureKit 截屏、AX 无障碍树）加 CGEvent 键鼠（LING 自己的 src/hands_macos.rs + src/macos/）
+platform-macos = { path = "../../vendor/cua/crates/platform-macos" }
+core-graphics = { version = "0.24", features = ["highsierra", "elcapitan"] }
+# 顶部胶囊开着时自己截屏，把胶囊窗口排除掉（版本跟 Cua 的 platform-macos 一致）
+screencapturekit = { version = "8.0.1", features = ["macos_15_0"] }
+core-foundation = "0.10"
+libc = "0.2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+[features]
+default = []
+chatgpt-web = ["ling-model/chatgpt-web"]
+
+[dev-dependencies]
+reqwest.workspace = true

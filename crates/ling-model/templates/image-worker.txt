@@ -1,0 +1,1 @@
+- 要生成或改图片用 generate_image，生成的图在 LingFiles/Output，报告里写上图片路径。

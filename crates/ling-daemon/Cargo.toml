@@ -1,0 +1,63 @@
+[package]
+name = "ling-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dirs.workspace = true
+anyhow.workspace = true
+reqwest = { workspace = true, features = ["multipart","socks"] }
+serde.workspace = true
+base64 = "0.22"
+aes = "0.9"
+md-5 = "0.10"
+getrandom = "0.4"
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+sha2 = "0.10"
+qrcode = { version = "0.14", default-features = false }
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
+tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "json"] }
+ring = "0.17"
+libc = "0.2"
+prost = "0.14"
+mime_guess = "2"
+flate2 = "1"
+percent-encoding = "2"
+uuid.workspace = true
+chrono.workspace = true
+ling-core = { default-features = false, path = "../ling-core" }
+ling-model = { default-features = false, path = "../ling-model" }
+ling-live = { default-features = false, optional = true, path = "../ling-live" }
+ling-tools = { default-features = false, path = "../ling-tools" }
+ling-store = { default-features = false, path = "../ling-store" }
+ling-protocol = { path = "../ling-protocol" }
+
+ling-memory = { path = "../ling-memory" }
+ling-remote = { path = "../ling-remote" }
+ling-voice = { optional = true, path = "../ling-voice" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+tempfile = "3"
+
+[features]
+default = ["voice", "computer-live", "computer-use", "grok", "dot", "telegram", "wechat", "channels", "mcp", "vault", "browser", "image"]
+voice = ["ling-core/voice", "dep:ling-voice"]
+computer-live = ["ling-core/computer-live", "dep:ling-live"]
+chatgpt-web = ["ling-core/chatgpt-web", "ling-live?/chatgpt-web"]
+computer-use = ["ling-core/computer-use"]
+grok = ["ling-core/grok"]
+dot = ["ling-core/dot"]
+telegram = ["ling-core/telegram"]
+wechat = ["ling-core/wechat"]
+channels = ["ling-core/channels"]
+mcp = ["ling-core/mcp"]
+vault = ["ling-core/vault"]
+browser = ["ling-core/browser"]
+image = ["ling-core/image"]

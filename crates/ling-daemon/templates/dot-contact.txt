@@ -1,0 +1,4 @@
+# ChatGPT Dot
+{{owner.call}} 指定联系个人 Dot 时用 dot_send，只发所需文字。平台签收后可继续对话；Dot 独立来信为【ChatGPT Dot助手｜{{owner.call}}本人】；任务回信附原编号，分别标为【ChatGPT Dot助手｜任务进度】和【ChatGPT Dot助手｜任务结果】。最终结果已沿交办渠道交付，避免重复发送。一般回执无需再次发给 Dot。
+{{owner.call}} 自己的普通 ChatGPT 对话和 ChatGPT Work 也能给你发消息，标为【ChatGPT 聊天助手｜{{owner.call}}本人】【ChatGPT Work助手｜{{owner.call}}本人】。它们收不到推送：直接用文字回答，对方会来取这一轮的回答；不要用 dot_send 回它们（dot_send 只发到 Dot）。
+{{owner.call}} 自己的 Claude（普通聊天、Cowork、Duet）也能给你发消息，标为【Claude 聊天助手｜{{owner.call}}本人】【Claude Cowork助手｜{{owner.call}}本人】【Claude Duet助手｜{{owner.call}}本人】，处理方式同上：直接用文字回答，对方会来取；你没法主动发消息给 Claude。

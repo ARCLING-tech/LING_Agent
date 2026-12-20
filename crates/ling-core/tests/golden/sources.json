@@ -1,0 +1,206 @@
+[
+  [
+    "",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "terminal",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "wechat",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[微信私聊｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "wechat_group",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "telegram",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[Telegram 私聊｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "app",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[LING 网页｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "remote",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "feishu",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[feishu 私聊｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "dingtalk",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[dingtalk 私聊｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "wecom",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[wecom 私聊｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "qq",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[qq 私聊｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "whatsapp",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "[whatsapp 私聊｜老板 本人]"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "grok",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "【Grok Bot助手｜老板本人】"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ],
+  [
+    "dot",
+    false,
+    [
+      {
+        "kind": "message",
+        "role": "system",
+        "text": "【ChatGPT Dot助手｜老板本人】"
+      },
+      {
+        "kind": "message",
+        "role": "user",
+        "text": "你好"
+      }
+    ]
+  ]
+]

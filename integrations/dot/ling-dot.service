@@ -1,0 +1,13 @@
+[Unit]
+Description=LING personal Dot connector
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/share/ling-dot/node-runtime/bin/node %h/.local/share/ling-dot/bridge.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

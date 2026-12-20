@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LING 电脑</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 15px/1.4 "DM Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+        color: #161616;
+        background: #fff;
+        --line: #d7d7d7;
+        --secondary: #595959;
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body { display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+      .bar {
+        position: relative;
+        display: flex; align-items: center; gap: 6px;
+        padding: 6px max(10px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line);
+      }
+      .bar .status { flex: 1; min-width: 0; color: var(--secondary); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      button {
+        font: inherit; font-size: 14px; border: 1px solid #161616; background: #fff; color: #161616;
+        border-radius: 8px; padding: 5px 10px; min-height: 34px; white-space: nowrap;
+      }
+      button.on { background: #161616; color: #fff; }
+      /* 放大的滑动条：点「放大」后在按钮下方弹出 */
+      #zoomPanel {
+        position: absolute; top: calc(100% + 6px); z-index: 5;
+        display: flex; align-items: center; gap: 10px;
+        width: min(320px, calc(100vw - 20px)); padding: 10px 14px;
+        background: #fff; border: 1px solid var(--line); border-radius: 12px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+      }
+      #zoomPanel input { flex: 1; accent-color: #161616; }
+      #zoomPanel span { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+      #view { flex: 1; overflow: auto; background: #111; -webkit-overflow-scrolling: touch; }
+      #view.pan #screen { pointer-events: none; }
+      #screen { width: 100%; height: 100%; }
+      #login { padding: 24px max(16px, env(safe-area-inset-left)); max-width: 420px; margin: 0 auto; width: 100%; }
+      #login label { display: block; margin-top: 12px; font-size: 14px; color: var(--secondary); }
+      #login input { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+      #login button { margin-top: 16px; width: 100%; min-height: 44px; background: #161616; color: #fff; }
+      .message { color: #b00020; min-height: 1.4em; }
+      .hint { color: var(--secondary); font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <section id="login" hidden>
+      <h2>电脑</h2>
+      <p class="hint" id="intro">登录后接管，可以看到并操作运行主机的桌面。和消息页用同一个账号，登录一次两边都能用。</p>
+      <p class="hint">接管期间 LING 不碰鼠标键盘和网页，交还后它再接着做。</p>
+      <form id="auth">
+        <label for="user" id="userLabel">用户名</label>
+        <input id="user" autocomplete="username" required autocapitalize="none" spellcheck="false" />
+        <label for="pass" id="passLabel">密码</label>
+        <input type="password" id="pass" autocomplete="current-password" required />
+        <button id="join">登录并接管</button>
+        <p class="message" id="error" role="alert"></p>
+      </form>
+    </section>
+    <div class="bar" id="bar" hidden>
+      <span class="status" id="status"><span id="statusText">连接中…</span></span>
+      <button id="zoom" type="button">放大</button>
+      <button id="pan" type="button">移动画面</button>
+      <button id="again" type="button" hidden>重新连接</button>
+      <button id="exit" type="button">交还电脑</button>
+      <div id="zoomPanel" hidden>
+        <input id="zoomRange" type="range" min="1" max="5" step="0.1" value="1" aria-label="放大倍数" />
+        <span id="zoomValue">1.0×</span>
+      </div>
+    </div>
+    <div id="view" hidden><div id="screen"></div></div>
+    <script type="module">
+      import RFB from "/remote/desk/novnc.js";
+      const $ = (id) => document.getElementById(id);
+      let rfb = null;
+      let focusSocket = null;
+      let zoom = 1;
+      let key = ""; // 接管令牌：有它才连画面；交还、过期就清空
+      let pulseTimer = 0;
+      let rememberedDevice = false;
+      const show = (taken) => {
+        $("login").hidden = taken;
+        for (const id of ["bar", "view"]) $(id).hidden = !taken;
+      };
+      // App 会在 #status 前面插一段「局域网 · / 公网 · 」，所以只改里面的文字
+      const status = (text) => ($("statusText").textContent = text);
+      // 已登录的设备只显示「接管电脑」
+      function showIdentity(remembered) {
+        rememberedDevice = remembered;
+        for (const id of ["user", "pass", "userLabel", "passLabel"]) $(id).hidden = remembered;
+        for (const id of ["user", "pass"]) $(id).disabled = remembered;
+        $("join").textContent = remembered ? "接管电脑" : "登录并接管";
+      }
+
+      // ---- 手机键盘：电脑上光标进了输入框就请 App 弹出键盘，离开就收起 ----
+      const app = window.webkit?.messageHandlers?.keyboard;
+      const keyboard = (show) => app && app.postMessage({ show });
+      const wsBase = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+      function watchFocus() {
+        if (focusSocket) return;
+        const s = new WebSocket(wsBase + "/remote/desk/focus?t=" + key);
+        focusSocket = s;
+        s.onmessage = (e) => {
+          try { keyboard(!!JSON.parse(e.data).edit); } catch {}
+        };
+        s.onclose = () => {
+          if (focusSocket === s) focusSocket = null;
+          keyboard(false);
+        };
+      }
+      // App 把键盘上打的字交回来：交给 LING 后台放进电脑剪贴板再粘贴（绕开运行主机的拼音输入法，中文也能打）；
+      // LING 后台那条连不上时退回直接按键（只认英文数字）
+      const press = (sym, code) => rfb && rfb.sendKey(sym, code);
+      const viaBrain = (message) => {
+        if (focusSocket?.readyState !== WebSocket.OPEN) return false;
+        focusSocket.send(JSON.stringify(message));
+        return true;
+      };
+      window.deskType = (text) => {
+        if (text === "\n") return viaBrain({ key: "Return" }) || press(0xff0d, "Enter");
+        if (viaBrain({ type: text })) return;
+        for (const ch of text) if (ch.charCodeAt(0) < 0x7f) press(ch.charCodeAt(0));
+      };
+      window.deskBackspace = () => viaBrain({ key: "BackSpace" }) || press(0xff08, "Backspace");
+
+      function connect() {
+        if (rfb || !key) return;
+        status("连接中…");
+        $("again").hidden = true;
+        rfb = new RFB($("screen"), wsBase + "/remote/desk/ws?t=" + key, { wsProtocols: ["binary"] });
+        rfb.scaleViewport = true;
+        rfb.resizeSession = false;
+        rfb.focusOnClick = false;
+        rfb.addEventListener("connect", () => {
+          status("已连上运行主机");
+          watchFocus();
+        });
+        rfb.addEventListener("disconnect", (e) => {
+          rfb = null;
+          focusSocket?.close();
+          if (!key) return;
+          status(e.detail.clean ? "画面断了" : "连不上电脑（可能是运行主机没开或桌面没登录）");
+          $("again").hidden = false;
+        });
+      }
+
+      // ---- 接管 / 交还：接管后每 1.5 秒续一次，10 秒没续 LING 后台就当交还了 ----
+      const bearer = (t) => ({ authorization: "Bearer " + t });
+      function end(msg = "已交还电脑，LING 可以接着用了") {
+        clearTimeout(pulseTimer);
+        key = "";
+        rfb?.disconnect();
+        rfb = null;
+        focusSocket?.close();
+        keyboard(false);
+        $("zoomPanel").hidden = true;
+        show(false);
+        $("error").textContent = msg;
+        checkIdentity();
+      }
+      function leave() {
+        if (!key) return;
+        const t = key;
+        end();
+        fetch("/remote/desk/leave", { method: "POST", headers: bearer(t), keepalive: true }).catch(() => {});
+      }
+      addEventListener("pagehide", leave); // 关掉或离开网页时交还
+      async function beat() {
+        const t = key;
+        if (!t) return;
+        try {
+          const r = await fetch("/remote/desk/pulse", { method: "POST", headers: bearer(t) });
+          if (r.status === 401 && key === t) return end("接管已结束（可能在别的页面接管了），请重新接管");
+        } catch {}
+        if (key === t) pulseTimer = setTimeout(beat, 1500);
+      }
+      async function take() {
+        $("join").disabled = true;
+        $("error").textContent = "";
+        try {
+          if (!rememberedDevice) {
+            const r = await fetch("/remote/desk/login", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ username: $("user").value, password: $("pass").value }),
+            });
+            if (!r.ok) throw new Error((await r.text()) || "登录失败");
+            $("pass").value = "";
+            showIdentity(true);
+          }
+          const r = await fetch("/remote/desk/take", { method: "POST" });
+          if (r.status === 401) {
+            showIdentity(false);
+            throw new Error("本设备登录已失效，请重新输入密码");
+          }
+          if (!r.ok) throw new Error((await r.text()) || "接管失败");
+          key = (await r.json()).token;
+          if (document.hidden) return leave();
+          show(true);
+          pulseTimer = setTimeout(beat, 1500);
+          connect();
+        } catch (err) {
+          $("error").textContent = err.message;
+        } finally {
+          $("join").disabled = false;
+        }
+      }
+      $("exit").onclick = leave;
+
+      // 画面容器的大小：1 倍是整屏放进来；放大后按电脑屏幕的长宽比算，不留大片黑边
+      function sizeScreen() {
+        const view = $("view");
+        const screen = $("screen");
+        if (zoom === 1) {
+          screen.style.width = "100%";
+          screen.style.height = "100%";
+          return;
+        }
+        const fw = rfb?._fbWidth || 2560;
+        const fh = rfb?._fbHeight || 1440;
+        const fit = Math.min(view.clientWidth / fw, view.clientHeight / fh);
+        screen.style.width = Math.max(view.clientWidth, fw * fit * zoom) + "px";
+        screen.style.height = Math.max(view.clientHeight, fh * fit * zoom) + "px";
+      }
+      // ---- 放大：1～5 倍滑动条。画面容器按倍数放大，外层滚动，放大时保持画面中心不动 ----
+      function setZoom(next) {
+        const view = $("view");
+        const screen = $("screen");
+        const cx = (view.scrollLeft + view.clientWidth / 2) / (view.scrollWidth || 1);
+        const cy = (view.scrollTop + view.clientHeight / 2) / (view.scrollHeight || 1);
+        zoom = next;
+        sizeScreen();
+        $("zoomValue").textContent = zoom.toFixed(1) + "×";
+        $("zoom").textContent = zoom === 1 ? "放大" : "放大 " + zoom.toFixed(1) + "×";
+        window.dispatchEvent(new Event("resize"));
+        view.scrollLeft = cx * view.scrollWidth - view.clientWidth / 2;
+        view.scrollTop = cy * view.scrollHeight - view.clientHeight / 2;
+      }
+      $("zoom").onclick = (e) => {
+        e.stopPropagation();
+        const panel = $("zoomPanel");
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) {
+          const button = $("zoom").getBoundingClientRect();
+          const bar = $("bar").getBoundingClientRect();
+          const width = panel.offsetWidth;
+          panel.style.left = Math.max(10, Math.min(button.left - bar.left, bar.width - width - 10)) + "px";
+        }
+        $("zoom").classList.toggle("on", !panel.hidden);
+      };
+      $("zoomRange").oninput = (e) => setZoom(Number(e.target.value));
+      $("zoomPanel").onclick = (e) => e.stopPropagation();
+      document.addEventListener("click", () => {
+        $("zoomPanel").hidden = true;
+        $("zoom").classList.remove("on");
+      });
+
+      $("pan").onclick = () => {
+        const on = $("view").classList.toggle("pan");
+        $("pan").classList.toggle("on", on);
+        $("pan").textContent = on ? "结束移动" : "移动画面";
+      };
+      $("again").onclick = connect;
+
+      $("auth").onsubmit = (e) => {
+        e.preventDefault();
+        if (!$("join").disabled) take();
+      };
+
+      async function checkIdentity() {
+        try {
+          const r = await fetch("/remote/session", { cache: "no-store" });
+          if (!key) showIdentity((await r.json()).remembered === true);
+        } catch {
+          if (!key) $("error").textContent = "连不上 LING，请检查网络";
+        }
+      }
+      // 切走就交还，回来要再点一次「接管电脑」
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) leave();
+        else if (!key) checkIdentity();
+      });
+      window.addEventListener("pagehide", leave);
+      // 转屏、键盘弹出收起时重算（setZoom 自己发的 resize 也会走到这里，sizeScreen 结果一样，不会来回跳）
+      window.addEventListener("resize", sizeScreen);
+      show(false);
+      checkIdentity();
+    </script>
+  </body>
+</html>

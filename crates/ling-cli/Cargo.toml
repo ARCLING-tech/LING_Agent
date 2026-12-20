@@ -1,0 +1,55 @@
+[package]
+name = "ling-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { workspace = true }
+tokio-util.workspace = true
+base64 = "0.22"
+anyhow.workspace = true
+serde.workspace = true
+uuid.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true
+dirs.workspace = true
+ling-remote = { path = "../ling-remote" }
+ling-daemon = { default-features = false, path = "../ling-daemon" }
+ling-model = { default-features = false, path = "../ling-model" }
+ling-store = { default-features = false, path = "../ling-store" }
+ling-protocol = { path = "../ling-protocol" }
+ling-capsule = { path = "../ling-capsule" }
+libc = "0.2"
+rpassword = "7"
+crossterm = "0.28"
+unicode-width = "0.2"
+unicode-segmentation = "1"
+pulldown-cmark = { version = "0.13", default-features = false }
+itertools = "0.14"
+syntect = { version = "5", default-features = false, features = ["default-fancy"] }
+
+[[bin]]
+name = "ling"
+path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = ["voice", "computer-live", "computer-use", "grok", "dot", "telegram", "wechat", "channels", "mcp", "vault", "browser", "image"]
+voice = ["ling-daemon/voice"]
+computer-live = ["ling-daemon/computer-live"]
+chatgpt-web = ["ling-daemon/chatgpt-web"]
+computer-use = ["ling-daemon/computer-use"]
+grok = ["ling-daemon/grok"]
+dot = ["ling-daemon/dot"]
+telegram = ["ling-daemon/telegram"]
+wechat = ["ling-daemon/wechat"]
+channels = ["ling-daemon/channels"]
+mcp = ["ling-daemon/mcp"]
+vault = ["ling-daemon/vault"]
+browser = ["ling-daemon/browser"]
+image = ["ling-daemon/image"]

@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>LING 消息</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 16px/1.45 "DM Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+        color: #161616;
+        background: #fff;
+        --line: #d7d7d7;
+        --secondary: #595959;
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body { display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+      .bar {
+        display: flex; align-items: center; gap: 6px;
+        padding: 8px max(12px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line);
+      }
+      .bar .status { flex: 1; min-width: 0; color: var(--secondary); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      button {
+        font: inherit; font-size: 15px; border: 1px solid #161616; background: #161616; color: #fff;
+        border-radius: 10px; padding: 6px 14px; min-height: 38px; white-space: nowrap;
+      }
+      button:disabled { opacity: 0.4; }
+      #list { flex: 1; overflow-y: auto; padding: 12px max(12px, env(safe-area-inset-left)); -webkit-overflow-scrolling: touch; }
+      .msg { max-width: 82%; margin: 6px 0; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-break: break-word; }
+      .me { margin-left: auto; background: #161616; color: #fff; border-bottom-right-radius: 4px; }
+      .ling { margin-right: auto; background: #f1f1f1; border-bottom-left-radius: 4px; }
+      .pending { opacity: 0.55; }
+      .msg img { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; margin: 2px 0; }
+      .msg .file { display: block; color: inherit; text-decoration: underline; margin: 2px 0; }
+      .msg .caption:empty { display: none; }
+      #picked { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 max(12px, env(safe-area-inset-left)); }
+      #picked:empty { display: none; }
+      #picked span { font-size: 13px; background: #f1f1f1; border-radius: 8px; padding: 3px 8px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #add { background: #fff; color: #161616; padding: 6px 12px; font-size: 20px; line-height: 1; }
+      #viewer { position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 9; display: flex; align-items: center; justify-content: center; }
+      #viewer img { max-width: 100%; max-height: 100%; }
+      .note { text-align: center; color: var(--secondary); font-size: 13px; margin: 10px 0; }
+      .composer {
+        display: flex; align-items: flex-end; gap: 8px;
+        padding: 8px max(12px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--line);
+      }
+      #text {
+        flex: 1; font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+        resize: none; max-height: 120px; min-height: 40px;
+      }
+      #login { padding: 24px max(16px, env(safe-area-inset-left)); max-width: 420px; margin: 0 auto; width: 100%; }
+      #login label { display: block; margin-top: 12px; font-size: 14px; color: var(--secondary); }
+      #login input { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+      #login button { margin-top: 16px; width: 100%; min-height: 44px; }
+      .message { color: #b00020; min-height: 1.4em; }
+      .hint { color: var(--secondary); font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <section id="login" hidden>
+      <h2>消息</h2>
+      <p class="hint">登录后可以直接给 LING 发消息。和电脑页用同一个账号，登录一次几个标签都能用。</p>
+      <form id="auth">
+        <label for="user">用户名</label>
+        <input id="user" autocomplete="username" required autocapitalize="none" spellcheck="false" />
+        <label for="pass">密码</label>
+        <input type="password" id="pass" autocomplete="current-password" required />
+        <button id="join">登录</button>
+        <p class="message" id="error" role="alert"></p>
+      </form>
+    </section>
+    <div class="bar" id="bar" hidden>
+      <span class="status" id="status"><span id="statusText">LING</span></span>
+    </div>
+    <div id="list" hidden></div>
+    <div id="picked"></div>
+    <form class="composer" id="composer" hidden>
+      <button id="add" type="button" aria-label="添加图片或文件">＋</button>
+      <input id="pick" type="file" multiple hidden />
+      <textarea id="text" rows="1" placeholder="给 LING 发消息"></textarea>
+      <button id="send" type="submit">发送</button>
+    </form>
+    <div id="viewer" hidden><img alt="" /></div>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let items = [];
+      let pending = []; // 已点发送、还没在记录里出现的
+      let timer = 0;
+      let picked = []; // 已选、已上传好的附件 {file, name, image}；还在传的 {name, uploading:true}
+      const status = (t) => ($("statusText").textContent = t);
+      const show = (logged) => {
+        $("login").hidden = logged;
+        for (const id of ["bar", "list", "composer"]) $(id).hidden = !logged;
+      };
+
+      function render() {
+        const list = $("list");
+        const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+        list.replaceChildren();
+        if (!items.length && !pending.length) {
+          const p = document.createElement("p");
+          p.className = "note";
+          p.textContent = "在这里发的消息，LING 会当作你本人说的。";
+          list.append(p);
+        }
+        for (const m of items) list.append(bubble(m.who, m.text, m.files || []));
+        for (const m of pending) {
+          const div = bubble("me", m.text, (m.files || []).map((f) => ({ name: f.name })));
+          div.classList.add("pending");
+          list.append(div);
+        }
+        const waiting = pending.length || (items.length && items[items.length - 1].who === "me");
+        if (waiting) {
+          const p = document.createElement("p");
+          p.className = "note";
+          p.textContent = "LING 正在回复…";
+          list.append(p);
+        }
+        if (atBottom || waiting) list.scrollTop = list.scrollHeight;
+      }
+
+      // 一个气泡：文字 + 附件（图片直接显示，点开看大图、长按可存相册；文件点了下载）
+      function bubble(who, text, files) {
+        const div = document.createElement("div");
+        div.className = "msg " + who;
+        for (const f of files) {
+          if (f.image && f.url) {
+            const img = document.createElement("img");
+            img.src = f.url;
+            img.alt = f.name;
+            img.loading = "lazy";
+            // 超过 30 天的附件LING 后台会自动清理
+            img.onerror = () => {
+              const gone = document.createElement("span");
+              gone.className = "file";
+              gone.textContent = "🖼 " + f.name + "（已过期清理）";
+              img.replaceWith(gone);
+            };
+            img.onclick = () => {
+              $("viewer").querySelector("img").src = f.url;
+              $("viewer").hidden = false;
+            };
+            div.append(img);
+          } else {
+            const a = document.createElement(f.url ? "a" : "span");
+            a.className = "file";
+            a.textContent = "📎 " + f.name;
+            if (f.url) a.title = "超过 30 天的文件会自动清理";
+            if (f.url) {
+              a.href = f.url;
+              a.download = f.name;
+            }
+            div.append(a);
+          }
+        }
+        const caption = document.createElement("div");
+        caption.className = "caption";
+        caption.textContent = text;
+        div.append(caption);
+        return div;
+      }
+      $("viewer").onclick = () => ($("viewer").hidden = true);
+
+      // ---- 附件：点「＋」选照片或文件，选好就先传到电脑上，发送时带上 ----
+      function showPicked() {
+        const box = $("picked");
+        box.replaceChildren();
+        for (const f of picked) {
+          const span = document.createElement("span");
+          span.textContent = (f.uploading ? "上传中 " : f.image ? "🖼 " : "📎 ") + f.name + " ✕";
+          span.onclick = () => {
+            picked = picked.filter((x) => x !== f);
+            showPicked();
+          };
+          box.append(span);
+        }
+      }
+      $("add").onclick = () => $("pick").click();
+      $("pick").onchange = async () => {
+        const chosen = [...$("pick").files].slice(0, 9 - picked.length);
+        $("pick").value = "";
+        await Promise.all(chosen.map(async (file) => {
+          const slot = { name: file.name || "file", uploading: true };
+          picked.push(slot);
+          showPicked();
+          try {
+            const r = await fetch("/remote/chat/upload?name=" + encodeURIComponent(slot.name), { method: "POST", body: file });
+            if (!r.ok) throw new Error((await r.text()) || "上传失败");
+            Object.assign(slot, await r.json(), { uploading: false });
+          } catch (err) {
+            picked = picked.filter((x) => x !== slot);
+            status(slot.name + "：" + (err.message || "上传失败"));
+          }
+          showPicked();
+        }));
+      };
+
+      async function refresh() {
+        clearTimeout(timer);
+        try {
+          const r = await fetch("/remote/chat/history", { cache: "no-store" });
+          if (r.status === 401) return show(false);
+          if (!r.ok) throw new Error();
+          items = (await r.json()).items;
+          const seen = new Set(items.filter((m) => m.who === "me").map((m) => m.seq));
+          pending = pending.filter((m) => !m.seq || !seen.has(m.seq));
+          status("LING");
+          render();
+        } catch {
+          status("连不上 LING，稍后自动重试");
+        }
+        if (!document.hidden && !$("list").hidden) timer = setTimeout(refresh, 2000);
+      }
+
+      $("composer").onsubmit = async (e) => {
+        e.preventDefault();
+        const text = $("text").value.trim();
+        if (picked.some((f) => f.uploading)) return status("附件还在上传，传完再发");
+        const files = picked.slice();
+        if (!text && !files.length) return;
+        const m = { text, files, id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) };
+        pending.push(m);
+        picked = [];
+        showPicked();
+        $("text").value = "";
+        grow();
+        render();
+        try {
+          const r = await fetch("/remote/chat/send", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ text, id: m.id, files: files.map((f) => f.file) }),
+          });
+          if (!r.ok) throw new Error((await r.text()) || "发送失败");
+          m.seq = (await r.json()).seq;
+          refresh();
+        } catch (err) {
+          pending = pending.filter((x) => x !== m);
+          picked = files.concat(picked);
+          showPicked();
+          $("text").value = text;
+          grow();
+          render();
+          status(err.message || "发送失败");
+        }
+      };
+      // 输入框随内容长高；回车换行，点「发送」才发
+      function grow() {
+        const t = $("text");
+        t.style.height = "auto";
+        t.style.height = Math.min(t.scrollHeight, 120) + "px";
+      }
+      $("text").addEventListener("input", grow);
+
+      $("auth").onsubmit = async (e) => {
+        e.preventDefault();
+        $("error").textContent = "";
+        $("join").disabled = true;
+        try {
+          const r = await fetch("/remote/desk/login", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ username: $("user").value, password: $("pass").value }),
+          });
+          if (!r.ok) throw new Error((await r.text()) || "登录失败");
+          $("pass").value = "";
+          show(true);
+          refresh();
+        } catch (err) {
+          $("error").textContent = err.message;
+        } finally {
+          $("join").disabled = false;
+        }
+      };
+
+      // 键盘弹出时页面跟着可见区域缩，输入框不被挡
+      if (window.visualViewport) {
+        visualViewport.addEventListener("resize", () => {
+          document.body.style.height = visualViewport.height + "px";
+          window.scrollTo(0, 0);
+          $("list").scrollTop = $("list").scrollHeight;
+        });
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && !$("list").hidden) refresh();
+      });
+
+      (async () => {
+        try {
+          const s = await (await fetch("/remote/session", { cache: "no-store" })).json();
+          show(!!s.remembered);
+          if (s.remembered) refresh();
+        } catch {
+          show(false);
+          $("error").textContent = "连不上 LING，请检查网络";
+        }
+      })();
+    </script>
+  </body>
+</html>

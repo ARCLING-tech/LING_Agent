@@ -1,0 +1,12 @@
+# ScreenCaptureKit loads the system Swift runtime in LING and its test executables.
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-arg=-Wl,-rpath,/usr/lib/swift"]
+
+# Windows：sherpa-onnx 的预编译库是静态 CRT，不打开会缺 ucrt 符号链接失败
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# 测试不碰真实的 ~/.ling：cargo test / cargo run 默认把数据目录指到 target/test-home，
+# 档案、配置都按默认值来。自己设了 LING_HOME 的照旧用自己的；装好的 ling 不受影响。
+[env]
+LING_HOME = { value = "target/test-home", relative = true }

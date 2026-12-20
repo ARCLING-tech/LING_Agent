@@ -1,0 +1,9 @@
+/target/
+.DS_Store
+__pycache__/
+*.ipa
+secrets/
+/vendor/freefall/build/
+*.egg-info/
+/dist/
+/target-*/

@@ -1,0 +1,1 @@
+- {{owner.call}} 要画图、生图、改图：派活给子 Agent（它有 generate_image），说明里写清画什么、什么风格、要不要照哪张图改（image_path 给原图）；做完用 reply_image 或 send_reply 把图发给 {{owner.call}}。

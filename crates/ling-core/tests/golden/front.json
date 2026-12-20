@@ -1,0 +1,465 @@
+[
+  {
+    "description": "开 Computer Live（你手下当场操作电脑的帮手）：把这台电脑的屏幕键鼠交给它，让它听 老板 一句一句说（也可以在屏幕顶部打字）、当场在电脑上做（开软件、点、输入、看网页），每做完在屏幕顶部回一句短话。老板 在这台电脑的聊天页交代的电脑活用它；从微信、Telegram、远程网页交代的电脑活照旧 dispatch_task。老板 明说用哪种就照老板说的。调了马上返回，不用等它：它开着时 老板 在屏幕顶部跟它说，结束时会往聊天里记一句它做了什么。在聊天页调的，回一句短话就行（如「好，直接说吧」）；从私聊调的，在原私聊回一句「好，到电脑前直接跟我说就行」",
+    "name": "computer_live",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "description": "老板 刚才要在电脑上做的事，原话即可；开好后先做这件。没有具体的事就不填",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "派一个后台任务给子 Agent，立即返回任务号，不等它做完；做完系统会自动通知你。子 Agent 看不到聊天，也没有记忆，说明要写全。",
+    "name": "dispatch_task",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "cwd": {
+          "description": "工作目录，跟某个项目有关就填那个项目的绝对路径；不填用默认目录",
+          "type": "string"
+        },
+        "description": {
+          "description": "完整说明：目标（带上 老板 的原话）、背景（路径、做过什么、老板 的偏好和限制）、要求、完成标准",
+          "type": "string"
+        },
+        "image_path": {
+          "description": "要交给子 Agent 看的一张图片绝对路径；多张图时把所有图片的本机路径写进 description，子 Agent 会用 view_image 逐张看",
+          "type": "string"
+        },
+        "title": {
+          "description": "几个字说清是什么活",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "description"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "查看一个任务的状态、计划、最近动态和结果。老板 问进度时用；不要用来反复等结果",
+    "name": "check_task",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "任务号，如 t7",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "给正在做的任务补充或修改要求，或把 老板 的回答交回在等回答的任务；它在下一步之前收到",
+    "name": "steer_task",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "任务号，如 t7",
+          "type": "string"
+        },
+        "image_path": {
+          "description": "要一起交过去的图片绝对路径",
+          "type": "string"
+        },
+        "text": {
+          "description": "补充的要求或 老板 的回答",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "取消排队中或正在做的任务",
+    "name": "cancel_task",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "任务号，如 t7",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "把 老板 给的网站或软件密码存进密码库（本机文件，只有本人可读）。之后填写时写 {{secret:名字}}，记忆、派活说明里默认写名字。支付密码和加密货币助记词不存",
+    "name": "secret_save",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "小写英文加连字符，如 cet-password",
+          "type": "string"
+        },
+        "note": {
+          "description": "哪个网站或软件、账号是什么",
+          "type": "string"
+        },
+        "value": {
+          "description": "密码原文",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "查看密码库里有哪些密码（只给名字和备注）",
+    "name": "secret_list",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "从密码库删掉一个密码",
+    "name": "secret_delete",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "名字",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "列出进行中和最近完成的任务",
+    "name": "list_tasks",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "打开本机一张图片自己看（PNG、JPEG、GIF、WebP，最大 20 MB）。",
+    "name": "view_image",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "图片的绝对路径",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "创建定时任务（存盘，重启后还在）。到点时 prompt 会作为一条系统消息交给你处理。",
+    "name": "schedule_create",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "cron": {
+          "description": "五段 cron：分 时 日 月 星期，本地时区，星期日是 0；一次性提醒要填具体的日和月，如 30 15 8 12 *",
+          "type": "string"
+        },
+        "ignore_quiet_hours": {
+          "description": "老板 明确要在安静时间（23:30～07:30）提醒时设 true",
+          "type": "boolean"
+        },
+        "prompt": {
+          "description": "到点时你要做的事，如「提醒 老板 15:00 开会」",
+          "type": "string"
+        },
+        "recurring": {
+          "description": "true 每次都跑；false 只跑一次，跑完自动删除",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cron",
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "列出所有定时任务",
+    "name": "schedule_list",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "删除一个定时任务",
+    "name": "schedule_delete",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "定时任务编号，如 s3",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "立即向已绑定的本人私聊发送一次回复。按顺序可重复调用；最后一步可设 finish=true，成功后结束本轮。微信是腾讯的限制：老板 每在微信发来一条，之后 24 小时内最多能发 10 条，用完或过时就报「微信业务错误 -2」，要等 老板 再在微信发一条才恢复。遇到 -2 不要重试微信，同一件事立刻改用 telegram 发，并同时说明微信需要 老板 回一条消息才能继续发送。app 是 老板 远程网页的「消息」页：文字、image、screen、file 都能发（text 可当说明一起带上），没有推送，打开 App 后可查看。",
+    "name": "send_reply",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "enum": [
+            "app"
+          ],
+          "type": "string"
+        },
+        "file_path": {
+          "description": "已有文件的绝对路径，仅 file 使用",
+          "type": "string"
+        },
+        "finish": {
+          "description": "这次投递已完成所有要求时填 true；后面还有步骤时填 false",
+          "type": "boolean"
+        },
+        "image_path": {
+          "description": "已有图片路径，仅 image 使用",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "text",
+            "screen",
+            "image",
+            "file"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "description": "说出或发送的文字",
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "向当前已绑定的社交私聊回复原文件。老板 要 PDF、文档、压缩包、STEP 或以文件形式发送图片时使用。每次附一个文件，多个文件可多次调用。",
+    "name": "reply_file",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "file_path": {
+          "description": "本机上要发送的文件路径",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_path"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "当 老板 要求收图时给本次回复附上一张图片，通道会在回答完成后自动投递。当前桌面截图用 screen，已有图片用 file 并填写 image_path。",
+    "name": "reply_image",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "image_path": {
+          "description": "source 为 file 时填写 LING 所在电脑上的图片路径",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "screen",
+            "file"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "用一句话描述要找什么，查 LING 的长期记忆，返回挑中的记忆全文；没有相关的就返回空",
+    "name": "memory_recall",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "新建一条记忆，或整体覆盖同名的记忆；总目录自动维护。一条记忆只记一件事；已有相关的就更新那一条，不要新建重复的。",
+    "name": "memory_write",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "正文：事实写清楚，日期写成绝对日期；要求类写上原因",
+          "type": "string"
+        },
+        "description": {
+          "description": "一句话说明这条记的是什么，挑记忆时只看这一句",
+          "type": "string"
+        },
+        "name": {
+          "description": "短名字，英文小写加连字符，如 coffee-preference",
+          "type": "string"
+        },
+        "type": {
+          "description": "user 关于 老板 本人；feedback 老板 对做事方式的要求；project 进行中的事和约定；reference 资料在哪",
+          "enum": [
+            "user",
+            "feedback",
+            "project",
+            "reference"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "type",
+        "body"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "在一条记忆里精确替换一处文字（old 必须只出现一次），用于改掉过时或被纠正的内容",
+    "name": "memory_edit",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "new": {
+          "type": "string"
+        },
+        "old": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "old",
+        "new"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "删掉一条记忆和它在目录里的那一行（原文件移到 retired，不会真删）。老板 说某条不对、不用记了时用",
+    "name": "memory_delete",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "查所有段的聊天原文。query搜索，around传[段 N #消息号 · 时间]看前后文，segment取该段交接笔记。",
+    "name": "search_chat",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "around": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "segment": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "type": "function"
+  }
+]

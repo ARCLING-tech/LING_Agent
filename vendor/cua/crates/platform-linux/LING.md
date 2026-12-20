@@ -1,0 +1,3 @@
+Source: trycua/cua, commit `3f69010ccd901a04ecf7b009b2b95400c3cb4ab8`, Rust package `platform-linux` (0.62.1). The SDK's platform dependency is patched locally so its existing capture IDs, coordinate mapping and native input handling use the same backend as LING.
+
+LING's GNOME path selects the monitor on the RemoteDesktop session before Start. The libei worker owns that session. Each desktop image request reads one PipeWire frame from the authorized monitor and returns an in-memory PNG. Changing LING task ownership does not change the portal grant. The portal decides whether to supply and accept a restore token.

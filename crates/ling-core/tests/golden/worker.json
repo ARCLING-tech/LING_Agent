@@ -1,0 +1,395 @@
+[
+  {
+    "description": "执行命令。默认超时600秒，最多18000秒。交互命令使用 background=true，再用 shell_input 输入。",
+    "name": "shell",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "读取作业新增输出和结束状态",
+    "name": "shell_output",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "向 PTY 作业输入文字，回车用换行",
+    "name": "shell_input",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "结束命令和其子进程",
+    "name": "shell_kill",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "读文本文件或提取PDF文字，行号从1开始",
+    "name": "read_file",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "line_count": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "start_line": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "写完整文件，自动创建父目录",
+    "name": "write_file",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "精确替换文字，匹配不唯一时报错",
+    "name": "edit_file",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "new": {
+          "type": "string"
+        },
+        "old": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "replace_all": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "old",
+        "new"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "Codex补丁格式：*** Begin Patch，*** Add File: 路径（内容行以+开头），*** Update File: 路径（@@ 后用空格/-/+ 表示上下文/删除/新增），*** Move to: 新路径，*** Delete File: 路径，*** End Patch。",
+    "name": "apply_patch",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "patch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "patch"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "通配符查文件，最新修改在前，遵守忽略文件",
+    "name": "glob",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "正则查文件内容，返回路径和行号，遵守忽略文件",
+    "name": "grep",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "查看密码库里存了哪些密码（只给名字和备注，不给值）。填写时写 {{secret:名字}}，browser、computer_use、shell 执行时自动换成真实值",
+    "name": "secret_list",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "按关键词搜索互联网，返回摘要与来源网址",
+    "name": "web_search",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "抓取网页并转成纯文本，保留链接",
+    "name": "web_fetch",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "打开本机一张图片自己看（PNG、JPEG、GIF、WebP，最大 20 MB）。",
+    "name": "view_image",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "图片的绝对路径",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "记录自己的工作步骤和进度",
+    "name": "update_plan",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "enum": [
+                  "pending",
+                  "in_progress",
+                  "completed"
+                ],
+                "type": "string"
+              },
+              "step": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "step",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "向 老板 提问（经 LING 转达）并等待回答。用于：缺少必要信息；要短信或邮箱验证码；要 老板 扫二维码；要 老板 认图形验证码；要 老板 手动接管电脑过滑块等验证。问题要短。",
+    "name": "ask_user",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "image_path": {
+          "description": "要一起给 老板 看的图片文件绝对路径（验证码、二维码截图）",
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "等待若干秒",
+    "name": "sleep",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "用一句话描述要找什么，查 LING 的长期记忆，返回挑中的记忆全文；没有相关的就返回空",
+    "name": "memory_recall",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
+    "description": "查所有段的聊天原文。query搜索，around传[段 N #消息号 · 时间]看前后文，segment取该段交接笔记。",
+    "name": "search_chat",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "around": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "segment": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "type": "function"
+  }
+]

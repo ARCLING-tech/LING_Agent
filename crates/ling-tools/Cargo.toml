@@ -1,0 +1,44 @@
+[package]
+name = "ling-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+dirs.workspace = true
+uuid.workspace = true
+ling-protocol = { path = "../ling-protocol" }
+thiserror = "2"
+portable-pty = "0.9"
+ignore = "0.4"
+grep = "0.3"
+globset = "0.4"
+pdf-extract = "0.7"
+html2text = "0.14"
+cua-driver-sdk = { optional = true, path = "../../vendor/cua/crates/cua-driver-sdk", features = ["portal-input", "portal-capture"] }
+base64 = "0.22"
+libc = "0.2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+
+ling-memory = { path = "../ling-memory" }
+ling-store = { default-features = false, path = "../ling-store" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+platform-linux = { optional = true, path = "../../vendor/cua/crates/platform-linux", features = ["portal-input", "portal-capture"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = ["computer-use"]
+computer-use = ["ling-store/computer-use", "dep:cua-driver-sdk", "dep:platform-linux"]

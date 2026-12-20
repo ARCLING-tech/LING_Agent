@@ -1,0 +1,16 @@
+[package]
+name = "ling-voice"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+sherpa-onnx = "2.0.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+coreaudio-rs = { version = "0.11", default-features = false, features = ["audio_unit", "core_audio"] }
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+wasapi = "=0.28.0"
