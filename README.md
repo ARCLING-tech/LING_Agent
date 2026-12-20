@@ -42,7 +42,7 @@ LING 无需有人值守，适合部署在一台长期开机的闲置设备上，
    |---|---|---|
    | macOS | `ling-版本号-mac-arm64.zip` | Apple 芯片（M 系列），不支持 Intel 芯片 |
    | Windows | `ling-版本号-windows-x86_64.zip` | 64 位 Windows |
-   | Linux | `ling-版本号-linux-x86_64.zip` | x86_64，Ubuntu 22.04 及以上（或 glibc 2.35 及以上的发行版） |
+   | Linux | `ling-版本号-linux-x86_64.zip` | x86_64，glibc 2.35 及以上（如 Ubuntu 22.04+、Debian 12+、Fedora 36+） |
 
 2. 解压压缩包。
 3. 双击其中的「点击该文件直接安装」。安装完成后，打开新的终端窗口，输入 `ling` 并回车。首次运行将进入引导页面，按提示选择模型并填写密钥即可。
@@ -84,6 +84,7 @@ Computer Live 的语音识别在本地完成，不上传任何音频。
 ## 注意事项
 
 - Computer Live 会实际操作用户的电脑。在 macOS 上首次使用时，需要为终端开启「辅助功能」「屏幕录制」「输入监控」「麦克风」四项权限。
+- 在没有桌面的 Linux 服务器上，需先安装 libX11、libXi、libxkbcommon 三个系统库，否则 `ling` 无法启动。具体命令见「使用说明.md」。
 - Windows 版本未经代码签名，首次运行时系统可能弹出安全提示，点击「更多信息」后选择「仍要运行」即可。
 - 1.0 版本仅提供中文界面。
 
