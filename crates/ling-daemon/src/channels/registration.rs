@@ -49,7 +49,8 @@ pub async fn feishu_qr(home: &Path) -> Result<()> {
             .await
             .map_err(|_| anyhow::anyhow!("飞书授权响应格式无效"))?;
         if let (Ok(id), Ok(secret)) = (field(&poll, "client_id"), field(&poll, "client_secret")) {
-            return setup(home, "feishu", vec![id.into(), secret.into()]);
+            println!("{}", setup(home, "feishu", vec![id.into(), secret.into()])?);
+            return Ok(());
         }
         match poll["error"].as_str() {
             None | Some("authorization_pending") => (),

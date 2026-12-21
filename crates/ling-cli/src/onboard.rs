@@ -31,7 +31,7 @@ const SEARCH_SERVICE: usize = 1;
 const SEARCH_OFF: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Step { Overwrite, Call, Name, Style, Provider, Base, Model, Key, Worker, WorkerProvider, WorkerBase, WorkerModel, WorkerKey, Live, LiveProvider, LiveBase, LiveModel, LiveKey, Search, SearchService, SearchKey }
+enum Step { Overwrite, Call, Name, Style, Provider, Base, Model, Key, Worker, WorkerProvider, WorkerBase, WorkerModel, WorkerKey, Live, LiveProvider, LiveBase, LiveModel, LiveKey, Search, SearchService, SearchKey, Chat }
 
 /// 一家模型的答案：主模型一份，子 Agent、Computer Live 另配时各一份
 #[derive(Default)]
@@ -50,6 +50,8 @@ struct State {
     main: Slot, worker: usize, sub: Slot, live: usize, other: Slot,
     /// 搜索：选项、选的服务、服务的密钥；chosen = 用户自己选过（没选过就按模型能不能搜给默认）
     search: usize, service: usize, search_key: String, search_chosen: bool,
+    /// 最后一步：要不要马上接聊天软件（CHATS 的下标）
+    chat: usize,
     /// 已有设置时预填（/settings、重新 ling init）；主模型密钥原来走环境变量的记下变量名
     prefilled: bool, key_env: Option<String>,
     message: String, error: bool, busy: bool, tested_failed: bool,
@@ -59,7 +61,7 @@ impl State {
         Self { fresh, step: if fresh { Step::Call } else { Step::Overwrite }, overwrite: 0, call: String::new(), name: "LING".into(), style: 0,
             // 子模型、Computer Live 选其他时先选中推荐的 OpenAI
             main: Slot::default(), worker: 0, sub: Slot { provider: 1, ..Slot::default() }, live: 0, other: Slot { provider: 1, ..Slot::default() },
-            search: SEARCH_MODEL, service: 0, search_key: String::new(), search_chosen: false,
+            search: SEARCH_MODEL, service: 0, search_key: String::new(), search_chosen: false, chat: 0,
             prefilled: false, key_env: None,
             message: String::new(), error: false, busy: false, tested_failed: false }
     }
@@ -113,6 +115,7 @@ impl State {
         }
         steps.push(Step::Search);
         if self.search == SEARCH_SERVICE { steps.extend([Step::SearchService, Step::SearchKey]); }
+        steps.push(Step::Chat);
         steps
     }
     /// 搜索用哪家模型自带的：子模型另配时先看子模型那家，不支持再看主模型那家；都不支持是 None
@@ -170,6 +173,7 @@ impl State {
                     ("不联网搜索".into(), "只能查本机文件和你给的网址".into())], self.search))
             }
             Step::SearchService => Some((SEARCH_SERVICES.iter().map(|(_, l, n, _)| (l.to_string(), n.to_string())).collect(), self.service)),
+            Step::Chat => Some((CHATS.iter().map(|(_, l, n)| (l.to_string(), n.to_string())).collect(), self.chat)),
             _ => None,
         }
     }
@@ -181,6 +185,7 @@ impl State {
             Step::Provider | Step::WorkerProvider | Step::LiveProvider => (PROVIDERS.len(), &mut self.slot_mut().provider),
             Step::Search => { self.search_chosen = true; (3, &mut self.search) }
             Step::SearchService => (SEARCH_SERVICES.len(), &mut self.service),
+            Step::Chat => (CHATS.len(), &mut self.chat),
             _ => return,
         };
         *slot = (*slot as isize + delta).rem_euclid(len as isize) as usize;
@@ -215,6 +220,7 @@ impl State {
             Step::Live => ("Computer Live 用哪个模型？".into(), "Computer Live 看着屏幕替你操作电脑".into()),
             Step::Search => ("联网搜索怎么做？".into(), "查天气、新闻、最新资料时要用；以后可以在 /settings 里改".into()),
             Step::SearchService => ("用哪个搜索服务？".into(), String::new()),
+            Step::Chat => ("要不要接上聊天软件？".into(), "接上后在手机上就能找 LING；可以先跳过，以后在聊天里说「帮我接飞书」就行".into()),
             Step::SearchKey => (format!("粘贴 {} 的 API 密钥", SEARCH_SERVICES[self.service].1),
                 if self.prefilled && !self.search_key.is_empty() { "已填好现在用的密钥，回车沿用；要换就删掉重新粘贴".into() } else { SEARCH_SERVICES[self.service].3.into() }),
         }
@@ -232,7 +238,36 @@ impl State {
                 service: if self.search == SEARCH_SERVICE { SEARCH_SERVICES[self.service].0.into() } else { String::new() },
                 key: if self.search == SEARCH_SERVICE { self.search_key.trim().into() } else { String::new() },
             }),
+            connect: CHATS[self.chat].0,
         }
+    }
+}
+
+/// 引导最后一步的聊天软件：渠道 id（None = 先不接）、名字、说明
+const CHATS: [(Option<&str>, &str, &str); 4] = [
+    (None, "先不接", "以后在聊天里说「帮我接微信」，LING 会带你接"),
+    (Some("wechat"), "微信", "马上用本人微信扫码，最简单"),
+    (Some("telegram"), "Telegram", "要先在 Telegram 里找 BotFather 建一个机器人"),
+    (None, "飞书、钉钉、企业微信、QQ 等", "进聊天后跟 LING 说「帮我接飞书」，它会一步一步带你"),
+];
+
+/// 引导存盘后马上接选好的聊天软件：微信扫码；Telegram 先说怎么建机器人，再收 Token
+pub async fn connect(home: &Path, id: Option<&str>) -> Result<()> {
+    match id {
+        Some("wechat") => {
+            ling_daemon::connect::enable(home, "wechat")?;
+            ling_daemon::wechat::login(home).await
+        }
+        Some("telegram") => {
+            ling_daemon::connect::enable(home, "telegram")?;
+            println!("在 Telegram 里搜索 @BotFather，发送 /newbot，按提示起显示名和以 bot 结尾的用户名。");
+            println!("BotFather 回复里有一行形如 123456789:AAH... 的 Token，复制下来。");
+            let token = rpassword::prompt_password("粘贴 Token（隐藏输入，回车跳过以后再接）：")?;
+            if token.trim().is_empty() { println!("先跳过了，以后在聊天里说「帮我接 Telegram」就行。"); return Ok(()); }
+            println!("{}", ling_daemon::telegram::setup(home, &token, "")?);
+            Ok(())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -327,7 +362,8 @@ async fn enter(state: &mut State) -> Result<Option<Option<Setup>>> {
             state.busy = false;
             while event::poll(Duration::ZERO)? { let _ = event::read(); }
             match result {
-                Ok(()) => return Ok(Some(Some(state.setup()))),
+                Ok(()) if state.last() => return Ok(Some(Some(state.setup()))),
+                Ok(()) => {}
                 Err(reason) if reason.contains("密钥") => { state.search_key.clear(); return fail(state, "密钥不对或没有开通：已经清空，重新粘贴一次"); }
                 Err(reason) => { state.tested_failed = true; return fail(state, &reason.chars().take(80).collect::<String>()); }
             }
@@ -453,9 +489,9 @@ mod tests {
     #[test]
     fn steps_follow_provider_and_back_keeps_edits() {
         let mut s = State::new(true);
-        assert_eq!(s.steps().len(), 9);
-        s.main.provider = OTHER;
         assert_eq!(s.steps().len(), 10);
+        s.main.provider = OTHER;
+        assert_eq!(s.steps().len(), 11);
         s.step = Step::Provider;
         s.main.provider = 0;
         assert!(s.go(1));
@@ -475,7 +511,7 @@ mod tests {
         assert!(!s.last());
         assert!(s.setup().live.is_none());
         s.select(1);
-        assert_eq!(s.steps().len(), 12);
+        assert_eq!(s.steps().len(), 13);
         assert!(!s.last());
         assert!(s.go(1));
         assert_eq!(s.step, Step::LiveProvider);
@@ -488,12 +524,16 @@ mod tests {
     #[test]
     fn search_choice_follows_model_support() {
         let mut s = State::new(true);
-        // DeepSeek 自带搜索：默认用模型自带的，是最后一步
+        // DeepSeek 自带搜索：默认用模型自带的
         s.main = Slot { provider: 0, applied: Some(0), base: PROVIDERS[0].base.into(), model: "deepseek-flash".into(), key: "k".into() };
         s.step = Step::Live;
         assert!(s.go(1));
         assert_eq!((s.step, s.search), (Step::Search, SEARCH_MODEL));
-        assert!(s.last());
+        // 后面还有「接聊天软件」这一步，它是最后一步
+        assert!(!s.last());
+        assert!(s.go(1));
+        assert!(s.last() && s.step == Step::Chat && s.setup().connect.is_none());
+        assert!(s.go(-1));
         assert_eq!(s.setup().search.unwrap().mode, SearchMode::Model);
         // 换成 Kimi（不自带搜索）：默认不搜，上下选会跳过第一项
         let kimi = PROVIDERS.iter().position(|p| p.label == "Kimi").unwrap();
@@ -509,7 +549,7 @@ mod tests {
         // 另配服务：多两步，选 DeepSeek 搜索接口
         s.select(-1);
         assert_eq!(s.search, SEARCH_SERVICE);
-        assert_eq!(s.steps().len(), 11);
+        assert_eq!(s.steps().len(), 12);
         assert!(s.go(1));
         s.select(-1);
         assert_eq!(SEARCH_SERVICES[s.service].0, "deepseek");

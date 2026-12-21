@@ -28,6 +28,8 @@ pub struct Setup {
     pub live: Option<Backend>,
     /// 联网搜索怎么做；None = 不改原来的设置（命令行设置不问这一项）
     pub search: Option<SearchSetup>,
+    /// 引导最后选的、存盘后马上接的聊天软件（wechat、telegram）；None = 先不接
+    pub connect: Option<&'static str>,
 }
 
 /// 联网搜索的答案：用模型自带的、另配搜索服务（带密钥）、或不搜
@@ -65,7 +67,7 @@ pub async fn run(home: &Path, args: &[String]) -> Result<()> {
         ensure!(io::stdin().is_terminal() && io::stdout().is_terminal(), "{USAGE}");
         let Some(setup) = crate::onboard::run(home, false).await? else { bail!("已取消设置，原有档案与配置未改动") };
         apply(home, &setup)?;
-        return Ok(());
+        return crate::onboard::connect(home, setup.connect).await;
     }
     let mut answers = BTreeMap::new();
     let mut force = false;
@@ -106,6 +108,7 @@ pub async fn run(home: &Path, args: &[String]) -> Result<()> {
         worker: None,
         live: None,
         search: None,
+        connect: None,
     };
     save(home, &setup, force)?;
     println!("已保存档案和配置。直接运行 ling 开始聊天。");
@@ -113,7 +116,7 @@ pub async fn run(home: &Path, args: &[String]) -> Result<()> {
 }
 
 pub fn save(home: &Path, setup: &Setup, force: bool) -> Result<()> {
-    let Setup { name, call, style, main, channels, key_env, worker, live, search } = setup;
+    let Setup { name, call, style, main, channels, key_env, worker, live, search, .. } = setup;
     let Backend { kind, base_url, model, effort, key } = main;
     for value in [name, call] {
         ensure!(!value.trim().is_empty() && !value.chars().any(char::is_control) && value != "---", "名字和称呼请使用非空的单行文字");

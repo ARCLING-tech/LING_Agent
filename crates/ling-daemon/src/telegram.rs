@@ -63,7 +63,7 @@ fn save(home: &Path, b: &Binding) -> Result<()> {
     private_write(&home.join("telegram-account.json"), &serde_json::to_vec(b)?)
 }
 
-pub fn setup(home: &Path, token: &str, proxy: &str) -> Result<()> {
+pub fn setup(home: &Path, token: &str, proxy: &str) -> Result<String> {
     let _lock = locked(home)?;
     let previous = if home.join("telegram-account.json").try_exists()? {
         Some(read(home)?)
@@ -108,34 +108,27 @@ pub fn setup(home: &Path, token: &str, proxy: &str) -> Result<()> {
             .then(|| uuid::Uuid::new_v4().simple().to_string()),
     };
     save(home, &binding)?;
-    if let Some(code) = binding.pairing {
-        println!(
-            "配置已保存。用本人的 Telegram 打开 BotFather 创建的机器人，在私聊中发送这一行：\n/start {code}\n运行主机能连通 Telegram 后会确认配对。"
-        );
-    } else {
-        println!("配置已保存，继续使用已绑定的本人私聊。");
-    }
-    Ok(())
+    Ok(match binding.pairing {
+        Some(code) => format!("配置已保存。用本人的 Telegram 打开 BotFather 创建的机器人，在私聊中发送这一行：\n/start {code}\n运行主机能连通 Telegram 后会确认配对。"),
+        None => "配置已保存，继续使用已绑定的本人私聊。".into(),
+    })
 }
 
 pub fn status(home: &Path) -> Result<()> {
+    println!("{}", describe(home)?);
+    Ok(())
+}
+/// Telegram 现在的状态：未配置、等待配对（附配对口令）或已绑定
+pub fn describe(home: &Path) -> Result<String> {
     if !home.join("telegram-account.json").try_exists()? {
-        println!("Telegram 尚未配置。");
-        return Ok(());
+        return Ok("Telegram 未配置".into());
     }
     let b = read(home)?;
-    println!(
-        "Telegram {}。",
-        if b.owner.is_some() {
-            "已绑定本人私聊"
-        } else {
-            "等待本人配对"
-        }
-    );
-    if let Some(code) = b.pairing {
-        println!("请在机器人私聊里发送 /start {code}");
-    }
-    Ok(())
+    Ok(match (b.owner, b.pairing) {
+        (Some(_), _) => "Telegram 已绑定本人私聊".into(),
+        (None, Some(code)) => format!("Telegram 等待配对，请在机器人私聊里发送：\n/start {code}"),
+        (None, None) => "Telegram 等待配对".into(),
+    })
 }
 
 fn http_client(proxy: &str) -> Result<Client> {

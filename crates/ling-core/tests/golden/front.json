@@ -136,6 +136,45 @@
     "type": "function"
   },
   {
+    "description": "接聊天软件（微信、Telegram、飞书、钉钉、企业微信、QQ、WhatsApp），让 老板 能在手机上找你。status 看各渠道接没接好；guide 读某个平台的接入说明，教 老板 之前先读，按里面的步骤一步一步带，一次只说当前这一步；connect 写入 老板 给的凭据（Token、App ID 等），自动打开渠道并开始配对，微信则生成绑定二维码；code 交微信绑定时手机上显示的验证码。配对好了系统会通知你，再用 send_reply 发一句测试消息。网络、代理等不主动提，老板 问了再答",
+    "name": "channels",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "status",
+            "guide",
+            "connect",
+            "code"
+          ],
+          "type": "string"
+        },
+        "channel": {
+          "enum": [
+            "wechat",
+            "telegram",
+            "feishu",
+            "dingtalk",
+            "wecom",
+            "qq",
+            "whatsapp"
+          ],
+          "type": "string"
+        },
+        "fields": {
+          "description": "connect 和 code 用：Telegram 填 token（用户自己要求时才填 proxy）；飞书、钉钉、企业微信、QQ、WhatsApp 把各项按说明里的顺序放进 values 数组；微信 connect 不用填；code 填 code",
+          "type": "object"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
     "description": "把 老板 给的网站或软件密码存进密码库（本机文件，只有本人可读）。之后填写时写 {{secret:名字}}，记忆、派活说明里默认写名字。支付密码和加密货币助记词不存",
     "name": "secret_save",
     "parameters": {

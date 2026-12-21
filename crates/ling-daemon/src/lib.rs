@@ -14,6 +14,7 @@ mod app_files;
 mod social_outbox;
 mod tasks;
 mod progress;
+pub mod connect;
 use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use ling_core::{Agent, Input};
@@ -71,8 +72,31 @@ pub async fn run(home:PathBuf,config:Config)->Result<()> {
     }
     let telegram = config.modules.telegram().then(|| tokio::spawn(telegram::monitor(home.clone(),store.clone(),state.clone())));
     let wechat = config.modules.wechat().then(|| tokio::spawn(wechat::monitor(home.clone(), store.clone(), state.clone())));
+    // 聊天里新接上的渠道：当场开始收发，不用重启
+    let (start_tx,mut start_rx)=mpsc::unbounded_channel::<&'static str>();
+    {
+        let mut started:HashSet<&'static str>=HashSet::new();
+        if config.modules.channels() { started.extend(channels::NAMES); }
+        if telegram.is_some() { started.insert("telegram"); }
+        if wechat.is_some() { started.insert("wechat"); }
+        let (home,store,state)=(home.clone(),store.clone(),state.clone());
+        tokio::spawn(async move {
+            while let Some(id)=start_rx.recv().await {
+                if !started.insert(id) { continue; }
+                match id {
+                    "wechat" => { tokio::spawn(wechat::monitor(home.clone(),store.clone(),state.clone())); }
+                    "telegram" => { tokio::spawn(telegram::monitor(home.clone(),store.clone(),state.clone())); }
+                    // 飞书、钉钉等共用一个模块开关，一起启动
+                    name => if channels::NAMES.contains(&name) {
+                        started.extend(channels::NAMES);
+                        for channel in channels::NAMES { tokio::spawn(channels::monitor(channel,home.clone(),store.clone(),state.clone())); }
+                    }
+                }
+            }
+        });
+    }
     let app_cleaner = tokio::spawn(app_files::clean_daily(store.clone()));
-    let mut coordinator=tokio::spawn(coordinate(agent,config,state.routes.clone(),rx,control_tx,control_rx,events,stop.clone()));
+    let mut coordinator=tokio::spawn(coordinate(agent,config,state.routes.clone(),rx,control_tx,control_rx,events,start_tx,stop.clone()));
     let token_file=TokenFile {path:home.join("daemon.json"),token:info.token.clone()};
     private_write(&token_file.path,&serde_json::to_vec(&info)?)?;
     store.log("LING 守护进程已启动")?;
@@ -121,7 +145,7 @@ async fn terminate_signal() {
 async fn terminate_signal() { std::future::pending::<()>().await; }
 
 type Running=JoinHandle<(Agent,mpsc::UnboundedReceiver<Input>,bool)>;
-async fn coordinate(agent:Agent,config:Config,routes:direct_reply::Routes,mut commands:mpsc::Receiver<Command>,control_tx:mpsc::UnboundedSender<ling_tools::ControlCall>,mut controls:mpsc::UnboundedReceiver<ling_tools::ControlCall>,events:broadcast::Sender<Event>,stop:CancellationToken)->Result<()> {
+async fn coordinate(agent:Agent,config:Config,routes:direct_reply::Routes,mut commands:mpsc::Receiver<Command>,control_tx:mpsc::UnboundedSender<ling_tools::ControlCall>,mut controls:mpsc::UnboundedReceiver<ling_tools::ControlCall>,events:broadcast::Sender<Event>,start_tx:mpsc::UnboundedSender<&'static str>,stop:CancellationToken)->Result<()> {
     let started=Instant::now();let store=agent.store.clone();let model=agent.model.clone();
     let clock=ling_store::Clock::new(&config.schedule)?;
     let (input_tx,input_rx)=mpsc::unbounded_channel();let mut input_rx=Some(input_rx);
@@ -227,6 +251,12 @@ async fn coordinate(agent:Agent,config:Config,routes:direct_reply::Routes,mut co
                         } else {
                             grok::send(store,call.args).await
                         };
+                        let _=call.reply.send(result.map_err(|e|e.to_string()));
+                    });
+                } else if call.name == "channels" {
+                    let connect=std::sync::Arc::new(connect::Connect{home:store.home().to_path_buf(),store:store.clone(),front:input_tx.clone(),start:start_tx.clone()});
+                    tokio::spawn(async move {
+                        let result=connect.handle(&call.args).await;
                         let _=call.reply.send(result.map_err(|e|e.to_string()));
                     });
                 } else if call.name == "computer_live" {

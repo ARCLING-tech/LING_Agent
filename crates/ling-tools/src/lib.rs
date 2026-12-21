@@ -408,6 +408,7 @@ pub fn front_definitions()->Vec<Value> {
         spec("steer_task","给正在做的任务补充或修改要求，或把 {{owner.call}} 的回答交回在等回答的任务；它在下一步之前收到。也能改汇报方式（只改方式时 text 可以不填）",json!({"id":id,"text":s("补充的要求或 {{owner.call}} 的回答"),"image_path":s("要一起交过去的图片绝对路径"),
             "report":{"type":"string","enum":["follow","background"],"description":"改汇报方式：follow 跟进（每做完一步说一声）、background 后台（只在做完或卡住时说）"}}),&["id"]),
         spec("cancel_task","取消排队中或正在做的任务",json!({"id":id}),&["id"]),
+        spec("channels","接聊天软件（微信、Telegram、飞书、钉钉、企业微信、QQ、WhatsApp），让 {{owner.call}} 能在手机上找你。status 看各渠道接没接好；guide 读某个平台的接入说明，教 {{owner.call}} 之前先读，按里面的步骤一步一步带，一次只说当前这一步；connect 写入 {{owner.call}} 给的凭据（Token、App ID 等），自动打开渠道并开始配对，微信则生成绑定二维码；code 交微信绑定时手机上显示的验证码。配对好了系统会通知你，再用 send_reply 发一句测试消息。网络、代理等不主动提，{{owner.call}} 问了再答",json!({"action":{"type":"string","enum":["status","guide","connect","code"]},"channel":{"type":"string","enum":["wechat","telegram","feishu","dingtalk","wecom","qq","whatsapp"]},"fields":{"type":"object","description":"connect 和 code 用：Telegram 填 token（用户自己要求时才填 proxy）；飞书、钉钉、企业微信、QQ、WhatsApp 把各项按说明里的顺序放进 values 数组；微信 connect 不用填；code 填 code"}}),&["action"]),
         spec("secret_save","把 {{owner.call}} 给的网站或软件密码存进密码库（本机文件，只有本人可读）。之后填写时写 {{secret:名字}}，记忆、派活说明里默认写名字。支付密码和加密货币助记词不存",json!({"name":s("小写英文加连字符，如 cet-password"),"value":s("密码原文"),"note":s("哪个网站或软件、账号是什么")}),&["name","value"]),
         spec("secret_list","查看密码库里有哪些密码（只给名字和备注）",json!({}),&[]),
         spec("secret_delete","从密码库删掉一个密码",json!({"name":s("名字")}),&["name"]),

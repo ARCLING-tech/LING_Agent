@@ -99,6 +99,37 @@ pub async fn login(home: &Path) -> Result<()> {
         std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
         "请在交互终端运行，远程连接请用 ssh -t"
     );
+    let qr = begin(home).await?;
+    let symbol = QrCode::new(&qr.content)?;
+    let drawing = symbol.render::<Dense1x2>().quiet_zone(true).build();
+    println!("请用你本人的微信扫描二维码并确认绑定。");
+    for line in drawing.lines() {
+        println!("\x1b[30;47m{line}\x1b[0m");
+    }
+    let (tx, pins) = tokio::sync::mpsc::unbounded_channel();
+    let done = finish(home, qr, pins, move || {
+        println!("请输入手机微信显示的验证码，再按回车：");
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut pin = String::new();
+            if std::io::stdin().read_line(&mut pin).is_ok() { let _ = tx.send(pin); }
+        });
+    })
+    .await?;
+    println!("{done}");
+    Ok(())
+}
+
+/// 一次扫码绑定：二维码内容和后面查状态用的口令
+pub struct Qr {
+    /// 二维码里的内容，画成二维码给本人扫
+    pub content: String,
+    code: String,
+    previous: Option<Account>,
+}
+
+/// 向微信要一张绑定二维码
+pub async fn begin(home: &Path) -> Result<Qr> {
     fs::create_dir_all(home)?;
     let path = home.join("wechat-account.json");
     let previous = if path.try_exists()? {
@@ -107,26 +138,34 @@ pub async fn login(home: &Path) -> Result<()> {
         None
     };
     let tokens: Vec<_> = previous.iter().map(|a| &a.token).collect();
-    let http = client()?;
     let qr = response(
-        post(&http, ORIGIN, "get_bot_qrcode")
+        post(&client()?, ORIGIN, "get_bot_qrcode")
             .query(&[("bot_type", "3")])
             .json(&json!({"local_token_list":tokens})),
     )
     .await?;
-    let symbol = QrCode::new(required(&qr, "qrcode_img_content")?)?;
-    let drawing = symbol.render::<Dense1x2>().quiet_zone(true).build();
-    println!("请用你本人的微信扫描二维码并确认绑定。");
-    for line in drawing.lines() {
-        println!("\x1b[30;47m{line}\x1b[0m");
-    }
-    let code = required(&qr, "qrcode")?;
+    Ok(Qr {
+        content: required(&qr, "qrcode_img_content")?.into(),
+        code: required(&qr, "qrcode")?.into(),
+        previous,
+    })
+}
+
+/// 等本人扫码确认，最多 8 分钟。要验证码时调 asked，验证码从 pins 收
+pub async fn finish(
+    home: &Path,
+    qr: Qr,
+    mut pins: tokio::sync::mpsc::UnboundedReceiver<String>,
+    asked: impl Fn(),
+) -> Result<String> {
+    let path = home.join("wechat-account.json");
+    let http = client()?;
     let mut base = ORIGIN.to_owned();
     let mut pin = String::new();
     let deadline = Instant::now() + Duration::from_secs(480);
     while Instant::now() < deadline {
         let mut req = headers(http.get(format!("{base}/ilink/bot/get_qrcode_status")))
-            .query(&[("qrcode", code)]);
+            .query(&[("qrcode", qr.code.as_str())]);
         if !pin.is_empty() {
             req = req.query(&[("verify_code", pin.trim())]);
         }
@@ -149,20 +188,23 @@ pub async fn login(home: &Path) -> Result<()> {
                 base = origin(&format!("https://{}", required(&data, "redirect_host")?))?;
             }
             "expired" | "verify_code_blocked" => {
-                bail!("二维码已失效，请重新运行 ling wechat login")
+                bail!("二维码已失效，请重新发起绑定")
             }
             "binded_redirect" => {
                 ensure!(
-                    previous.is_some(),
+                    qr.previous.is_some(),
                     "微信提示已绑定，但此机没有凭据，请在微信中重新发起绑定"
                 );
-                println!("微信提示已绑定，本机保留现有绑定。");
-                return Ok(());
+                return Ok("微信提示已绑定，本机保留现有绑定。".into());
             }
             status if status.contains("need_verifycode") => {
-                println!("请输入手机微信显示的验证码，再按回车：");
-                pin.clear();
-                std::io::stdin().read_line(&mut pin)?;
+                asked();
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                pin = tokio::time::timeout(remaining, pins.recv())
+                    .await
+                    .ok()
+                    .flatten()
+                    .context("等验证码超时，请重新发起绑定")?;
                 ensure!(
                     !pin.trim().is_empty() && pin.trim().bytes().all(|c| c.is_ascii_digit()),
                     "验证码应为数字"
@@ -181,14 +223,13 @@ pub async fn login(home: &Path) -> Result<()> {
                     token: required(&data, "bot_token")?.into(),
                 };
                 private_write(&path, &serde_json::to_vec(&account)?)?;
-                println!("微信绑定成功。运行中的 LING 会自动接收你发来的文字。");
-                return Ok(());
+                return Ok("微信绑定成功。运行中的 LING 会自动接收你发来的文字。".into());
             }
             _ => bail!("微信返回了未识别的绑定状态"),
         }
         sleep(Duration::from_secs(1)).await;
     }
-    bail!("扫码等待超时，请重新运行 ling wechat login")
+    bail!("扫码等待超时，请重新发起绑定")
 }
 
 fn read_account(path: &Path) -> Result<Account> {

@@ -333,7 +333,7 @@ impl Agent {
                 }
             }
             // 记下这件事是从哪个渠道交代的：子任务回来要验证码、扫码时，优先发回这个渠道
-            Ok(mut args) if matches!(name.as_str(),"dispatch_task"|"computer_live") && self.tools.is_front() && args.is_object() => {
+            Ok(mut args) if matches!(name.as_str(),"dispatch_task"|"computer_live"|"channels") && self.tools.is_front() && args.is_object() => {
                 if !self.route.is_empty() { args["origin"]=json!(self.route); }
                 self.tools.execute(name,args,cancel).await
             }

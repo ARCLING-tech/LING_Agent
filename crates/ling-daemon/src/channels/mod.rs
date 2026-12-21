@@ -72,7 +72,7 @@ fn config(home: &Path, name: &str) -> PathBuf {
 fn directory(home: &Path, name: &str, a: &Account) -> PathBuf {
     home.join(name).join(&a.generation)
 }
-pub fn setup(home: &Path, name: &str, fields: Vec<String>) -> Result<()> {
+pub fn setup(home: &Path, name: &str, fields: Vec<String>) -> Result<String> {
     ensure!(
         NAMES.contains(&name)
             && fields.len() == prompts(name).len()
@@ -108,28 +108,37 @@ pub fn setup(home: &Path, name: &str, fields: Vec<String>) -> Result<()> {
         }
     }
     private_write(&path, &serde_json::to_vec(&a)?)?;
-    status(home, name)
+    describe(home, name)
 }
 pub fn status(home: &Path, name: &str) -> Result<()> {
+    println!("{}", describe(home, name)?);
+    Ok(())
+}
+/// 渠道现在的状态：未配置、等待配对（附配对口令）或已绑定
+pub fn describe(home: &Path, name: &str) -> Result<String> {
     ensure!(NAMES.contains(&name), "未知渠道");
     let path = config(home, name);
     if !path.try_exists()? {
-        println!("{name} 未配置");
-        return Ok(());
+        return Ok(format!("{} 未配置", label(name)));
     }
     let a: Account = serde_json::from_slice(&fs::read(path)?)?;
+    let mut text = String::new();
     if name == "whatsapp" {
-        println!("Meta HTTPS 回调需转发到本机 127.0.0.1:47829/whatsapp，订阅 messages。");
+        text.push_str("Meta HTTPS 回调需转发到本机 127.0.0.1:47829/whatsapp，订阅 messages。\n");
     }
-    if directory(home, name, &a).join("owner").try_exists()? {
-        println!("{name} 已绑定本人私聊");
+    if paired(home, name)? {
+        text.push_str(&format!("{} 已绑定本人私聊", label(name)));
     } else {
-        println!(
-            "{name} 等待配对，请在机器人私聊发送：\n/start {}",
-            a.pairing
-        );
+        text.push_str(&format!("{} 等待配对，请在机器人私聊发送：\n/start {}", label(name), a.pairing));
     }
-    Ok(())
+    Ok(text)
+}
+/// 是否已和本人私聊配对
+pub fn paired(home: &Path, name: &str) -> Result<bool> {
+    let path = config(home, name);
+    if !path.try_exists()? { return Ok(false); }
+    let a: Account = serde_json::from_slice(&fs::read(path)?)?;
+    Ok(directory(home, name, &a).join("owner").try_exists()?)
 }
 fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str()

@@ -82,7 +82,8 @@ async fn run()->Result<()> {
                 for prompt in ling_daemon::channels::prompts(channel) {
                     fields.push(rpassword::prompt_password(format!("{prompt}（隐藏输入）："))?);
                 }
-                ling_daemon::channels::setup(&home,channel,fields)
+                println!("{}",ling_daemon::channels::setup(&home,channel,fields)?);
+                Ok(())
             }
             _ => bail!("用法：ling {channel} login 或 status"),
         },
@@ -98,7 +99,8 @@ async fn run()->Result<()> {
             if !io::stdin().is_terminal() {bail!("请在交互终端配置 Telegram，SSH 连接请用 -t");}
             let token=rpassword::prompt_password("BotFather Token（隐藏输入，已配置可回车保留）：")?;
             let proxy=rpassword::prompt_password("Telegram 专用代理地址（隐藏输入，回车保留或使用现有网络，输入 - 清除专用代理）：")?;
-            ling_daemon::telegram::setup(&home,&token,&proxy)
+            println!("{}",ling_daemon::telegram::setup(&home,&token,&proxy)?);
+            Ok(())
         }
         Some("telegram") if args[1..]==["status"] => ling_daemon::telegram::status(&home),
         Some("telegram") => bail!("用法：ling telegram login 或 ling telegram status"),
@@ -128,6 +130,7 @@ async fn run()->Result<()> {
         Some("chatgpt") => bail!("用法：ling chatgpt login | status | test [image] | test ws [图片路径]"),
         Some("wechat") if args[1..] == ["login"] => ling_daemon::wechat::login(&home).await,
         Some("wechat") => bail!("用法：ling wechat login"),
+        Some("channels")=>{let config=Config::load(&home)?;println!("{}\n\n想接哪个，在聊天里跟 LING 说「帮我接飞书」，它会一步一步带你；也可以运行 ling <渠道> login。",ling_daemon::connect::overview(&home,&config));Ok(())}
         Some("service")=>service::manage(args.get(1).map(String::as_str).unwrap_or("status"),&home),
         Some("tasks")=>{let mut ws=connect_or_start(&home).await?;let tasks=request(&mut ws,2,Method::ListTasks{}).await?;println!("{}",format_tasks(&tasks));Ok(())}
         Some("daemon")=>{let config=Config::load(&home)?;ling_daemon::run(home,config).await}
@@ -213,6 +216,7 @@ ling init           初始化档案和模型
 ling remote setup   设置网页登录密码
 ling daemon         前台运行守护进程
 ling wechat login   用本人微信扫码绑定 LING
+ling channels       查看各聊天软件的接入状态
 
 {web}ling feishu | dingtalk | wecom | qq | whatsapp  搭配 login 或 status 使用；飞书也支持 feishu login --qr
 ling telegram login | status   配置 Telegram 机器人或查看本人配对状态
@@ -313,6 +317,7 @@ async fn interactive(home:&Path)->Result<()> {
     while chat(home,notice.take()).await? {
         if let Some(setup)=onboard::run(home,true).await? {
             init::apply(home,&setup)?;
+            if let Err(e)=onboard::connect(home,setup.connect).await { println!("聊天软件没接好：{e}。以后在聊天里说「帮我接微信」也行。"); }
             restart(home).await;
             notice=Some("设置已保存，LING 已按新设置重新启动。".to_owned());
         }
