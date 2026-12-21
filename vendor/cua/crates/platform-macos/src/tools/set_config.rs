@@ -28,6 +28,9 @@ fn with_cursor_motion_properties(mut schema: Value) -> Value {
         properties.extend(cursor_overlay::motion_defaults::config_schema_properties());
         properties.extend(cursor_overlay::badge_mode::config_schema_properties());
         properties.extend(cursor_overlay::cursor_options::config_schema_properties());
+        properties.extend(cua_driver_core::walk_defaults::config_schema_properties(
+            super::get_window_state::WALK_LIMITS,
+        ));
     }
     cua_driver_core::fast_path::wire::with_config_property(schema)
 }
@@ -36,10 +39,7 @@ fn def() -> &'static ToolDef {
     DEF.get_or_init(|| ToolDef {
         name: "set_config".into(),
         description: "Update cua-driver-rs configuration. Changes to \
-            max_image_dimension take effect immediately.\n\nNote: capture_mode is a per-call \
-            param (on get_window_state / click), not a stored setting. Capture \
-            modality is selected by each action's target; the old \
-            capture_scope config key is retired.\n\nCursor motion defaults: \
+            max_image_dimension take effect immediately.\n\nCursor motion defaults: \
             cursor.motion.style, cursor.motion.timing and \
             cursor.motion.effects.<trail|glow|magnet|ripple|squish> are saved to \
             ~/.cua-driver/config.json and seed sessions started afterwards. \
@@ -49,9 +49,14 @@ fn def() -> &'static ToolDef {
             and applied to every cursor at once.\n\nAgent cursor extras: \
             cursor.float (float at rest and while moving) and cursor.halo (soft \
             glow) are on (default), off or default; cursor.rotate is heading \
-            (default), lean, off or default. The cursor never draws action marks \
-            (cursor.marks is retired and ignored). All are saved to \
-            ~/.cua-driver/config.json and applied to every cursor at once."
+            (default), lean, off or default. All are saved to \
+            ~/.cua-driver/config.json and applied to every cursor at once.\n\n\
+            get_window_state walk defaults: get_window_state.max_elements (1 to \
+            2000) and get_window_state.max_depth (1 to 25) replace the built-in \
+            250 nodes and 25 levels on reads that omit the argument and pass no \
+            query or full_output; 0 clears them. A per-call argument always \
+            wins. Saved to ~/.cua-driver/config.json and applied to every session \
+            at once."
             .into(),
         input_schema: with_cursor_motion_properties(serde_json::json!({
             "type": "object",
@@ -78,16 +83,6 @@ impl Tool for SetConfigTool {
 
     async fn invoke(&self, args: Value) -> ToolResult {
         use cua_driver_core::tool_args::ArgsExt;
-        if args.get("capture_scope").is_some() {
-            return ToolResult::error(
-                "config key 'capture_scope' is retired; select a window or desktop target on each action",
-            )
-            .with_structured(serde_json::json!({
-                "code": "config_key_retired",
-                "key": "capture_scope",
-                "replacement": "action.target",
-            }));
-        }
         // The daemon injects `_session_id` for non-anonymous MCP sessions.
         // Absent => anonymous/global session (CLI one-shot, legacy proxy) =>
         // today's behavior: write the shared global DriverConfig + persist to
@@ -98,6 +93,12 @@ impl Tool for SetConfigTool {
 
         // Cursor motion defaults are a driver-wide saved setting, so they are
         // validated and persisted like the other config.json keys.
+        if let Err(message) = cua_driver_core::walk_defaults::check_config_args(
+            &args,
+            super::get_window_state::WALK_LIMITS,
+        ) {
+            return ToolResult::error(message);
+        }
         let motion_keys = match cursor_overlay::motion_defaults::apply_config_args(&args) {
             Ok(keys) => keys,
             Err(message) => return ToolResult::error(message),
@@ -108,6 +109,14 @@ impl Tool for SetConfigTool {
             Err(message) => return ToolResult::error(message),
         };
         let option_keys = match cursor_overlay::cursor_options::apply_config_args(&args) {
+            Ok(keys) => keys,
+            Err(message) => return ToolResult::error(message),
+        };
+
+        let walk_keys = match cua_driver_core::walk_defaults::apply_config_args(
+            &args,
+            super::get_window_state::WALK_LIMITS,
+        ) {
             Ok(keys) => keys,
             Err(message) => return ToolResult::error(message),
         };
@@ -165,7 +174,7 @@ impl Tool for SetConfigTool {
                 mode.as_str()
             ));
         }
-        for key in badge_key.into_iter().chain(option_keys) {
+        for key in badge_key.into_iter().chain(option_keys).chain(walk_keys) {
             note.push_str(&format!(" — saved {key} (applies now)"));
         }
         let scope_note = if session_id.is_some() {
@@ -181,6 +190,9 @@ impl Tool for SetConfigTool {
             "version": env!("CARGO_PKG_VERSION"),
             "platform": "macos",
             "max_image_dimension": effective_dim,
+            "get_window_state": cua_driver_core::walk_defaults::config_json(
+                super::get_window_state::WALK_LIMITS,
+            ),
             "fast_path": cua_driver_core::fast_path::wire::config_value(),
         }))
     }

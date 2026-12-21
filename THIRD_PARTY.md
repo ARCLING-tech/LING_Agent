@@ -3,7 +3,7 @@
 | 来源 | 许可与用途 |
 |---|---|
 | [OpenAI Codex](https://github.com/openai/codex/tree/39c29c3bb620f91e84a3bb266bb496dfb697c101) | Apache-2.0。补丁解析和终端公式渲染。见 `Codex-LICENSE.txt`、`Codex-NOTICE.txt`。 |
-| [Cua](https://github.com/trycua/cua/tree/3f69010ccd901a04ecf7b009b2b95400c3cb4ab8) | MIT。精简副本放在 `vendor/cua/`（Computer Use 用到的 8 个 Rust crate，其中 Linux 后端有 LING 的修改；macOS 版 Computer Live 也复用其中的 `platform-macos` 截屏和读界面），来源和改动见 `vendor/cua/来源.md`，许可证见 `Cua-LICENSE.txt`、`Cua-NOTICES.md`。 |
+| [Cua](https://github.com/trycua/cua/tree/cac33bb5539dcc09d25b077e517ff92372b89ab2) | MIT。精简副本放在 `vendor/cua/`（Computer Use 用到的 8 个 Rust crate，其中 Linux 后端有 LING 的修改；macOS 版 Computer Live 也复用其中的 `platform-macos` 截屏和读界面），来源和改动见 `vendor/cua/来源.md`，许可证见 `Cua-LICENSE.txt`、`Cua-NOTICES.md`。 |
 | [FreeFall](https://github.com/walidboulanouar/freefall/tree/67d375713405aab12cea4bc5eadab121d822af71) | MIT。精简副本放在 `vendor/freefall/`（只含 Python 包和 Rust 的 protocol、core、linux、windows 客户端；core 加了一处可选的「按名字打开 App」接口，windows 客户端截屏时关掉系统黄框，其余未改），来源见 `vendor/freefall/来源.md`，许可证见 `FreeFall-LICENSE.txt`。 |
 | [noVNC 1.7.0 源码](https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz) | MPL-2.0。远程网页携带打包后的 `integrations/remote/novnc.js`。见 `noVNC-LICENSE.txt`、`noVNC-MPL-2.0.txt`。 |
 | [pako](https://github.com/nodeca/pako) | MIT。随 noVNC 打包。见 `pako-LICENSE.txt`。 |

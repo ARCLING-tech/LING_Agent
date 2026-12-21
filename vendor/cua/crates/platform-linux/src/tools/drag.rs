@@ -11,6 +11,8 @@ use cua_driver_core::{
 use serde_json::{json, Value};
 use std::sync::Arc;
 
+use crate::routes::LinuxPointer as _;
+
 use super::impl_::{
     coordinate_frame_schema, desktop_frame_requested, desktop_frame_unmapped, desktop_input_space,
     desktop_to_window_local, drag_steps, foreground_budget, foreground_hyprland_refusal,
@@ -188,13 +190,10 @@ impl Tool for DragTool {
     fn def(&self) -> &ToolDef {
         DRAG_DEF.get_or_init(|| ToolDef {
             name: "drag".into(),
-            description: "Press-drag-release gesture from (from_x, from_y) to (to_x, to_y) in \
-                          window-local screenshot pixels. Background delivery on X11 is one real held \
-                          gesture on the session's virtual master pointer (path mpx_pointer: press, \
-                          interpolated motion, release) — it lands on GTK/VCL/Qt/Chromium; a point \
-                          covered by another application's window is refused (target_occluded), one \
-                          covered by this app's own dialog is retargeted to it. Headless servers fall \
-                          back to XSendEvent. duration_ms (default 500), steps (default 20). No focus steal.".into(),
+            description: "Drag between window screenshot points. The X11 background virtual pointer (mpx_pointer) \
+                holds the button through the path. Another app covering the point causes target_occluded. \
+                A covering dialog in this app can receive the gesture. Headless X11 may use XSendEvent or \
+                refuse with background_unavailable if the app drops synthetic input.".into(),
             input_schema: json!({"type":"object","required":["from_x","from_y","to_x","to_y"],"properties":{
                 "session": cua_driver_core::tool_schema::session_schema(),
                 "cursor_id":{"type":"string","description":"Optional multi-cursor instance id. Default: 'default'."},
@@ -253,31 +252,18 @@ impl Tool for DragTool {
                 "desktop drag",
                 foreground_budget(steps) + std::time::Duration::from_millis(duration_ms),
                 move || {
-                    if wayland {
-                        crate::wayland::drag_desktop(
-                            &space,
-                            from_x.round() as i32,
-                            from_y.round() as i32,
-                            to_x.round() as i32,
-                            to_y.round() as i32,
-                            steps as u32,
-                            duration_ms,
-                            button,
-                        )
-                    } else {
-                        let modifier_refs: Vec<&str> =
-                            modifiers.iter().map(String::as_str).collect();
-                        crate::input::send_drag_xtest_desktop_with_modifiers(
-                            from_x.round() as i32,
-                            from_y.round() as i32,
-                            to_x.round() as i32,
-                            to_y.round() as i32,
-                            button,
-                            duration_ms,
+                    let modifier_refs: Vec<&str> = modifiers.iter().map(String::as_str).collect();
+                    crate::routes::routes().drag_desktop(
+                        &space,
+                        crate::routes::DesktopDrag {
+                            from: (from_x.round() as i32, from_y.round() as i32),
+                            to: (to_x.round() as i32, to_y.round() as i32),
                             steps,
-                            &modifier_refs,
-                        )
-                    }
+                            duration_ms,
+                            button,
+                            modifiers: &modifier_refs,
+                        },
+                    )
                 },
             );
             let visual_drag = track_overlay_drag_for(
@@ -767,22 +753,21 @@ impl Tool for DragTool {
                 "drag",
                 foreground_budget(steps) + std::time::Duration::from_millis(duration_ms),
                 move || {
-                    let (outcome, guard) =
-                        crate::input::focus_guard::guarded_settled(Some(pid), || {
-                            Ok(crate::input::send_virtual_pointer_drag(
-                                &cursor_id_for_task,
-                                &crate::input::VirtualPointerDrag {
-                                    target_window: xid,
-                                    button,
-                                    path: vec![
-                                        (sfx.round() as i32, sfy.round() as i32),
-                                        (stx.round() as i32, sty.round() as i32),
-                                    ],
-                                    duration_ms,
-                                    steps,
-                                },
-                            ))
-                        })?;
+                    let (outcome, guard) = crate::input::focus_guard::guarded(Some(pid), || {
+                        Ok(crate::input::send_virtual_pointer_drag(
+                            &cursor_id_for_task,
+                            &crate::input::VirtualPointerDrag {
+                                target_window: xid,
+                                button,
+                                path: vec![
+                                    (sfx.round() as i32, sfy.round() as i32),
+                                    (stx.round() as i32, sty.round() as i32),
+                                ],
+                                duration_ms,
+                                steps,
+                            },
+                        ))
+                    })?;
                     outcome.map(|mut effect| {
                         effect.focus_guard = guard;
                         effect

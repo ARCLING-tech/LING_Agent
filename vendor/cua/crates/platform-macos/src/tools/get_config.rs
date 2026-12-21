@@ -74,13 +74,14 @@ impl Tool for GetConfigTool {
             // sharing its package version.
             "source_sha": option_env!("CUA_DRIVER_SOURCE_SHA"),
             "platform": "macos",
-            // capture_mode is deprecated; capture_scope is retired from
-            // persistent config. Actions select a target per call.
             "max_image_dimension": max_image_dimension,
             "agent_cursor": {
                 "enabled": cursor_enabled,
             },
             "cursor": cursor_overlay::cursor_options::saved_config_json(),
+            "get_window_state": cua_driver_core::walk_defaults::config_json(
+                super::get_window_state::WALK_LIMITS,
+            ),
             "fast_path": cua_driver_core::fast_path::wire::config_value(),
         }))
     }

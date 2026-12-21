@@ -4,7 +4,8 @@
 //! Linux tool implementations.
 //!
 //! On Linux: delegates to real x11/atspi/input/capture implementations.
-//! On other platforms: returns "not implemented" stubs so the crate compiles.
+//! On other platforms: builds the contract-only registry from
+//! `cua_driver_core::unsupported_platform` so the crate compiles.
 
 use cua_driver_core::tool::ToolRegistry;
 
@@ -21,7 +22,6 @@ mod double_click;
 #[cfg(target_os = "linux")]
 mod drag;
 #[cfg(target_os = "linux")]
-mod get_accessibility_tree;
 #[cfg(target_os = "linux")]
 mod get_config;
 #[cfg(target_os = "linux")]
@@ -73,19 +73,13 @@ mod set_window_frame;
 #[cfg(target_os = "linux")]
 mod type_text;
 #[cfg(target_os = "linux")]
-mod type_text_chars;
-#[cfg(target_os = "linux")]
 mod zoom;
 
-#[cfg(not(target_os = "linux"))]
-mod stubs;
-
-pub fn build_registry(compat: bool) -> ToolRegistry {
-    build_registry_with_provider(compat, None)
+pub fn build_registry() -> ToolRegistry {
+    build_registry_with_provider(None)
 }
 
 pub fn build_registry_with_provider(
-    compat: bool,
     provider: Option<std::sync::Arc<dyn cua_driver_core::consent::ProtectedConsentProvider>>,
 ) -> ToolRegistry {
     #[cfg(target_os = "linux")]
@@ -94,19 +88,23 @@ pub fn build_registry_with_provider(
         // Visibly targeted pointer actions push cursor-hook events (see
         // `impl_::emit_cursor_hook`), so an embedder such as cua-spacesd can
         // publish the agent's cursor as presence without polling.
+        cua_driver_core::desktop_state::desktop().install(|_| {
+            if crate::desktop::desktop() == crate::desktop::Desktop::X11 {
+                if let Err(error) = crate::input::focus_guard::events::start() {
+                    tracing::debug!(%error, "desktop events unavailable");
+                }
+            }
+        });
         cua_driver_core::cursor_hook::declare_cursor_hook_emitter();
-        return impl_::build_registry_with_provider(compat, provider);
+        return impl_::build_registry_with_provider(provider);
     }
 
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = compat;
         let _ = provider;
-        stubs::build_registry()
+        cua_driver_core::unsupported_platform::registry(
+            cua_driver_contract::Platform::Linux,
+            "Linux",
+        )
     }
-}
-
-// Keep register_all as alias for backwards compat.
-pub fn register_all() -> ToolRegistry {
-    build_registry(false)
 }
