@@ -13,6 +13,7 @@ mod direct_reply;
 mod app_files;
 mod social_outbox;
 mod tasks;
+mod progress;
 use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use ling_core::{Agent, Input};

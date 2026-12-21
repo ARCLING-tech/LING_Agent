@@ -33,6 +33,14 @@
           "description": "要交给子 Agent 看的一张图片绝对路径；多张图时把所有图片的本机路径写进 description，子 Agent 会用 view_image 逐张看",
           "type": "string"
         },
+        "report": {
+          "description": "中途怎么汇报。follow 跟进：老板 在等结果（下载、查找、搜东西），每做完一步告诉一声；background 后台：长活（写代码、长文档），只在做完、卡住或需要 老板 时才说",
+          "enum": [
+            "follow",
+            "background"
+          ],
+          "type": "string"
+        },
         "title": {
           "description": "几个字说清是什么活",
           "type": "string"
@@ -40,7 +48,8 @@
       },
       "required": [
         "title",
-        "description"
+        "description",
+        "report"
       ],
       "type": "object"
     },
@@ -65,7 +74,7 @@
     "type": "function"
   },
   {
-    "description": "给正在做的任务补充或修改要求，或把 老板 的回答交回在等回答的任务；它在下一步之前收到",
+    "description": "给正在做的任务补充或修改要求，或把 老板 的回答交回在等回答的任务；它在下一步之前收到。也能改汇报方式（只改方式时 text 可以不填）",
     "name": "steer_task",
     "parameters": {
       "additionalProperties": false,
@@ -78,14 +87,21 @@
           "description": "要一起交过去的图片绝对路径",
           "type": "string"
         },
+        "report": {
+          "description": "改汇报方式：follow 跟进（每做完一步说一声）、background 后台（只在做完或卡住时说）",
+          "enum": [
+            "follow",
+            "background"
+          ],
+          "type": "string"
+        },
         "text": {
           "description": "补充的要求或 老板 的回答",
           "type": "string"
         }
       },
       "required": [
-        "id",
-        "text"
+        "id"
       ],
       "type": "object"
     },

@@ -279,7 +279,7 @@
     "type": "function"
   },
   {
-    "description": "记录自己的工作步骤和进度",
+    "description": "列出工作步骤并更新进度（3～6 步，不要太细）。每做完一步就把它标成 completed：这会让 LING 向 老板 汇报进度",
     "name": "update_plan",
     "parameters": {
       "additionalProperties": false,

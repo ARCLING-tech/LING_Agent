@@ -366,7 +366,7 @@ pub fn definitions() -> Vec<Value> {
         spec("web_fetch","抓取网页并转成纯文本，保留链接",json!({"url":s}),&["url"]),
         view_image_definition(),
         spec("generate_image","用 GPT 生成一张图片（要等一两分钟）。给 image_paths 就是照着这些图改。生成的图存进 LingFiles/Output，返回路径并让你看到。",json!({"prompt":{"type":"string","description":"画什么：主体、风格、构图、颜色、要写的字，写具体"},"image_paths":{"type":"array","items":{"type":"string"},"description":"可选，要照着改的图片绝对路径，最多 5 张"}}),&["prompt"]),
-        spec("update_plan","记录自己的工作步骤和进度",json!({"steps":{"type":"array","items":{"type":"object","properties":{"step":s,"status":{"type":"string","enum":["pending","in_progress","completed"]}},"required":["step","status"],"additionalProperties":false}}}),&["steps"]),
+        spec("update_plan","列出工作步骤并更新进度（3～6 步，不要太细）。每做完一步就把它标成 completed：这会让 {{name}} 向 {{owner.call}} 汇报进度",json!({"steps":{"type":"array","items":{"type":"object","properties":{"step":s,"status":{"type":"string","enum":["pending","in_progress","completed"]}},"required":["step","status"],"additionalProperties":false}}}),&["steps"]),
         spec("ask_user","向 {{owner.call}} 提问（经 LING 转达）并等待回答。用于：缺少必要信息；要短信或邮箱验证码；要 {{owner.call}} 扫二维码；要 {{owner.call}} 认图形验证码；要 {{owner.call}} 手动接管电脑过滑块等验证。问题要短。",json!({"question":s,"image_path":{"type":"string","description":"要一起给 {{owner.call}} 看的图片文件绝对路径（验证码、二维码截图）"}}),&["question"]),
         spec("sleep","等待若干秒",json!({"seconds":{"type":"number"}}),&["seconds"]),
     ]
@@ -402,9 +402,11 @@ pub fn front_definitions()->Vec<Value> {
     let id=json!({"type":"string","description":"任务号，如 t7"});
     let mut tools = vec![
         spec("computer_live","开 Computer Live（你手下当场操作电脑的帮手）：把这台电脑的屏幕键鼠交给它，让它听 {{owner.call}} 一句一句说（也可以在屏幕顶部打字）、当场在电脑上做（开软件、点、输入、看网页），每做完在屏幕顶部回一句短话。{{owner.call}} 在这台电脑的聊天页交代的电脑活用它；从微信、Telegram、远程网页交代的电脑活照旧 dispatch_task。{{owner.call}} 明说用哪种就照{{owner.call}}说的。调了马上返回，不用等它：它开着时 {{owner.call}} 在屏幕顶部跟它说，结束时会往聊天里记一句它做了什么。在聊天页调的，回一句短话就行（如「好，直接说吧」）；从私聊调的，在原私聊回一句「好，到电脑前直接跟我说就行」",json!({"task":s("{{owner.call}} 刚才要在电脑上做的事，原话即可；开好后先做这件。没有具体的事就不填")}),&[]),
-        spec("dispatch_task","派一个后台任务给子 Agent，立即返回任务号，不等它做完；做完系统会自动通知你。子 Agent 看不到聊天，也没有记忆，说明要写全。",json!({"title":s("几个字说清是什么活"),"description":s("完整说明：目标（带上 {{owner.call}} 的原话）、背景（路径、做过什么、{{owner.call}} 的偏好和限制）、要求、完成标准"),"cwd":s("工作目录，跟某个项目有关就填那个项目的绝对路径；不填用默认目录"),"image_path":s("要交给子 Agent 看的一张图片绝对路径；多张图时把所有图片的本机路径写进 description，子 Agent 会用 view_image 逐张看")}),&["title","description"]),
+        spec("dispatch_task","派一个后台任务给子 Agent，立即返回任务号，不等它做完；做完系统会自动通知你。子 Agent 看不到聊天，也没有记忆，说明要写全。",json!({"title":s("几个字说清是什么活"),"description":s("完整说明：目标（带上 {{owner.call}} 的原话）、背景（路径、做过什么、{{owner.call}} 的偏好和限制）、要求、完成标准"),"cwd":s("工作目录，跟某个项目有关就填那个项目的绝对路径；不填用默认目录"),"image_path":s("要交给子 Agent 看的一张图片绝对路径；多张图时把所有图片的本机路径写进 description，子 Agent 会用 view_image 逐张看"),
+            "report":{"type":"string","enum":["follow","background"],"description":"中途怎么汇报。follow 跟进：{{owner.call}} 在等结果（下载、查找、搜东西），每做完一步告诉一声；background 后台：长活（写代码、长文档），只在做完、卡住或需要 {{owner.call}} 时才说"}}),&["title","description","report"]),
         spec("check_task","查看一个任务的状态、计划、最近动态和结果。{{owner.call}} 问进度时用；不要用来反复等结果",json!({"id":id}),&["id"]),
-        spec("steer_task","给正在做的任务补充或修改要求，或把 {{owner.call}} 的回答交回在等回答的任务；它在下一步之前收到",json!({"id":id,"text":s("补充的要求或 {{owner.call}} 的回答"),"image_path":s("要一起交过去的图片绝对路径")}),&["id","text"]),
+        spec("steer_task","给正在做的任务补充或修改要求，或把 {{owner.call}} 的回答交回在等回答的任务；它在下一步之前收到。也能改汇报方式（只改方式时 text 可以不填）",json!({"id":id,"text":s("补充的要求或 {{owner.call}} 的回答"),"image_path":s("要一起交过去的图片绝对路径"),
+            "report":{"type":"string","enum":["follow","background"],"description":"改汇报方式：follow 跟进（每做完一步说一声）、background 后台（只在做完或卡住时说）"}}),&["id"]),
         spec("cancel_task","取消排队中或正在做的任务",json!({"id":id}),&["id"]),
         spec("secret_save","把 {{owner.call}} 给的网站或软件密码存进密码库（本机文件，只有本人可读）。之后填写时写 {{secret:名字}}，记忆、派活说明里默认写名字。支付密码和加密货币助记词不存",json!({"name":s("小写英文加连字符，如 cet-password"),"value":s("密码原文"),"note":s("哪个网站或软件、账号是什么")}),&["name","value"]),
         spec("secret_list","查看密码库里有哪些密码（只给名字和备注）",json!({}),&[]),
