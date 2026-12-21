@@ -99,7 +99,7 @@ const tools=[
         inputSchema:{type:'object',properties:{message_id:{type:'string',format:'uuid',description:'send_to_ling 用的那个 message_id'}},required:['message_id'],additionalProperties:false},
         annotations:{title:'取 LING 的回答',readOnlyHint:true,destructiveHint:false,openWorldHint:false}}
 ];
-const serverInfo={name:'ling',title:'LING',version:'1.0.0'};
+const serverInfo={name:'ling',title:'LING',version:'1.0.1'};
 const uuid=v=>typeof v==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(v);
 const content=value=>({content:[{type:'text',text:JSON.stringify(value)}]});
 

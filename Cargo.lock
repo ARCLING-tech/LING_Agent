@@ -2631,7 +2631,7 @@ dependencies = [
 
 [[package]]
 name = "ling-capsule"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "libc",
@@ -2645,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "ling-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2677,7 +2677,7 @@ dependencies = [
 
 [[package]]
 name = "ling-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2696,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "ling-daemon"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "aes",
  "anyhow",
@@ -2738,7 +2738,7 @@ dependencies = [
 
 [[package]]
 name = "ling-live"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2765,7 +2765,7 @@ dependencies = [
 
 [[package]]
 name = "ling-memory"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2780,7 +2780,7 @@ dependencies = [
 
 [[package]]
 name = "ling-model"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2804,7 +2804,7 @@ dependencies = [
 
 [[package]]
 name = "ling-protocol"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2813,7 +2813,7 @@ dependencies = [
 
 [[package]]
 name = "ling-remote"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2835,7 +2835,7 @@ dependencies = [
 
 [[package]]
 name = "ling-store"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2851,7 +2851,7 @@ dependencies = [
 
 [[package]]
 name = "ling-tools"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2883,7 +2883,7 @@ dependencies = [
 
 [[package]]
 name = "ling-voice"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "coreaudio-rs",
