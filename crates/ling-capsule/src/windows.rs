@@ -149,6 +149,7 @@ impl Ui {
             Msg::Partial(t) => self.partial = t,
             Msg::Level(l) => self.level = l,
             Msg::Mic(busy) => self.mic_busy = busy,
+            Msg::Muted(on) => { self.muted = on; if on { self.level = 0.0; } }
             Msg::Reply { text, hold } => self.reply = Some((text.clone(), (!hold).then(|| Instant::now() + reply_time(&text)))),
         }
     }

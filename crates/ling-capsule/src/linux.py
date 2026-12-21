@@ -238,6 +238,15 @@ class Capsule(Gtk.Window):
             self.placeholder()
             self.paint_bars()
             return
+        elif "muted" in m:
+            # 后台设成暂停或在听：「直接做」开场先暂停
+            self.muted = bool(m.get("muted"))
+            self.icon.set_from_icon_name("audio-input-microphone-symbolic" if self.muted else "media-playback-stop-symbolic", Gtk.IconSize.BUTTON)
+            if self.muted:
+                self.level = 0.0
+            self.placeholder()
+            self.paint_bars()
+            return
         else:
             return
         self.place()

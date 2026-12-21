@@ -3,6 +3,10 @@
 //! 一句一句交给 FreeFall 当场做，回话显示在顶部胶囊里，LING 不出声。
 //! 用户说不用了 / 结束（由模型判断，不靠关键词）就收工，往主聊天里记一句总结；
 //! 双击 Esc 是强制退出：不总结，只记一句「强制退出了」。
+//!
+//! 「直接做」（mode = direct）：主模型交代一件一句话说得清的电脑活。胶囊照样在，麦克风开场就暂停
+//! （用户可以点按钮接着听），马上开做，做完自动收工、把电脑还给用户，总结交回主聊天，由主模型在原渠道回复。
+//! 要用户扫码、输验证码时胶囊上一直提示；两分钟没有进展就退出，告诉主模型卡在哪。
 
 use anyhow::{Result, ensure};
 use ling_live::{ESC_STOP, Out, Session, Settings, default_exe};
@@ -28,6 +32,12 @@ pub struct Live {
 
 /// 强制退出时交给主聊天的话
 const FORCED: &str = "[Computer Live]用户双击 Esc 强制退出了 Computer Live，未得到总结。";
+/// 「直接做」等用户扫码、输验证码最多等这么久
+const WAIT_USER: Duration = Duration::from_secs(120);
+
+/// 怎么开：对话（听用户一句一句说）或直接做（做完一件就收工）
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Mode { Talk, Direct }
 
 impl Live {
     pub fn new(config: &Config, home: &std::path::Path) -> Self {
@@ -47,12 +57,16 @@ impl Live {
     /// 前台的 computer_live：没开就开，开着就把这句交过去。都马上返回
     pub fn handle(self: &Arc<Self>, call: ControlCall, store: Store, events: broadcast::Sender<Event>, notes: mpsc::UnboundedSender<String>, stop: CancellationToken) {
         let task = call.args["task"].as_str().unwrap_or("").trim().to_owned();
-        let result = self.open(task, store, events, notes, stop).map_err(|e| e.to_string());
+        let mode = if call.args["mode"] == "direct" { Mode::Direct } else { Mode::Talk };
+        let origin = call.args["origin"].as_str().map(channel_name).filter(|o| !o.is_empty());
+        let result = self.open(task, mode, origin, store, events, notes, stop).map_err(|e| e.to_string());
         let _ = call.reply.send(result);
     }
 
-    fn open(self: &Arc<Self>, task: String, store: Store, events: broadcast::Sender<Event>, notes: mpsc::UnboundedSender<String>, stop: CancellationToken) -> Result<serde_json::Value> {
+    #[allow(clippy::too_many_arguments)]
+    fn open(self: &Arc<Self>, task: String, mode: Mode, origin: Option<String>, store: Store, events: broadcast::Sender<Event>, notes: mpsc::UnboundedSender<String>, stop: CancellationToken) -> Result<serde_json::Value> {
         ensure!(self.enabled, "请在 config.toml 的 [modules] 打开 computer_live");
+        ensure!(mode == Mode::Talk || !task.is_empty(), "直接做要在 task 里写清要做的事");
         let mut active = self.active.lock().map_err(|_| anyhow::anyhow!("Computer Live 状态丢失"))?;
         if let Some(tx) = active.as_ref() {
             if !task.is_empty() { let _ = tx.send(task); }
@@ -64,13 +78,21 @@ impl Live {
         drop(active);
         let live = self.clone();
         let first = (!task.is_empty()).then_some(task);
-        let _ = store.log(&format!("Computer Live 开工{}", first.as_deref().map(|t| format!("：{t}")).unwrap_or_default()));
+        let _ = store.log(&format!("Computer Live 开工（{}）{}", if mode == Mode::Direct { "直接做" } else { "对话" }, first.as_deref().map(|t| format!("：{t}")).unwrap_or_default()));
         tokio::spawn(async move {
-            let ended = live.run(&store, &events, first, rx, stop).await;
+            let ended = live.run(&store, &events, first, mode, rx, stop).await;
             if let Ok(mut a) = live.active.lock() { *a = None; }
-            let note = match ended {
-                Ended::Forced => FORCED.to_owned(),
-                Ended::Summary(summary) => format!("[Computer Live] {} 刚才 Computer Live 替你在电脑上做了：{summary}。用户全程在场，对用户来说这就是你做的；接着自然往下聊，不用提交接、不用表明身份", chrono::Local::now().format("%H:%M")),
+            let time = chrono::Local::now().format("%H:%M");
+            let note = match (ended, mode) {
+                (Ended::Forced, _) => FORCED.to_owned(),
+                (Ended::Summary(summary), Mode::Talk) => format!("[Computer Live] {time} 刚才 Computer Live 替你在电脑上做了：{summary}。用户全程在场，对用户来说这就是你做的；接着自然往下聊，不用提交接、不用表明身份"),
+                (Ended::Summary(summary), Mode::Direct) => {
+                    let reply = match &origin {
+                        Some(o) => format!("用户是从{o}交代的：用 send_reply 发到{o}，一两句说结果，并用 screen 附上现在的屏幕截图"),
+                        None => "用一两句告诉用户结果".into(),
+                    };
+                    format!("[Computer Live] {time} 直接做完了，电脑已交还用户：{summary}。{reply}；没做成的说清卡在哪。对用户来说这就是你做的，不用提交接")
+                }
             };
             let summary = store.redact(&note);
             let _ = store.log(&format!("Computer Live 收工：{summary}"));
@@ -81,7 +103,7 @@ impl Live {
         Ok(json!({"started":true,"text":"Computer Live 已打开，在后台听用户说话、看着屏幕做；结束后聊天里会多一句它做了什么。这轮不用等它"}))
     }
 
-    async fn run(&self, store: &Store, events: &broadcast::Sender<Event>, first: Option<String>, mut more: mpsc::UnboundedReceiver<String>, stop: CancellationToken) -> Ended {
+    async fn run(&self, store: &Store, events: &broadcast::Sender<Event>, first: Option<String>, mode: Mode, mut more: mpsc::UnboundedReceiver<String>, stop: CancellationToken) -> Ended {
         let log: ling_live::Log = { let s = store.clone(); Arc::new(move |line: &str| { let _ = s.log(line); }) };
         let started = Instant::now();
         // 顶部胶囊（另一个进程）；起不来就把听到的和回话显示在聊天页
@@ -93,6 +115,11 @@ impl Live {
             Ok(e) => Some(e),
             Err(hint) => { let _ = store.log(&format!("Computer Live 不听：{hint}")); ui.mic(Some(hint)); None }
         };
+        // 直接做：开场先不听，按钮显示暂停，用户点了才接着听
+        if mode == Mode::Direct {
+            if let Some(e) = &ears { e.mute(true); }
+            ui.muted(true);
+        }
         let settings = Settings { exe: default_exe(), data_dir: store.home().join("freefall"), model: self.role.model.clone(), effort: self.role.effort.clone(), frame_width: 1280 };
         let mut transcript: Vec<String> = Vec::new();
         let session = tokio::select! {
@@ -114,6 +141,9 @@ impl Live {
         let (exit_tx, mut exit_rx) = mpsc::unbounded_channel::<String>();
         let mut said = false;
         let mut working = false;
+        // 直接做：等用户扫码、输验证码从什么时候开始，说了什么
+        let mut waiting: Option<(Instant, String)> = None;
+        let mut tick = tokio::time::interval(Duration::from_secs(5));
         let say = |me: &Self, ui: &mut Show, transcript: &mut Vec<String>, session: &Session, text: String, said: &mut bool, working: &mut bool| {
             let _ = store.log(&format!("Computer Live 收到：{text}"));
             transcript.push(format!("用户：{text}"));
@@ -130,15 +160,22 @@ impl Live {
         let ended = loop {
             tokio::select! {
                 _ = stop.cancelled() => break Ended::Summary(summary_text(self, &transcript, started, "LING 停了").await),
-                Some(t) = more.recv() => say(self, &mut ui, &mut transcript, &session, t, &mut said, &mut working),
+                _ = tick.tick(), if waiting.is_some() => {
+                    if let Some((since, ask)) = &waiting && since.elapsed() >= WAIT_USER {
+                        let ask = ask.clone();
+                        ui.reply("等了两分钟没有回应，先退出了。", false);
+                        break Ended::Summary(summary_text(self, &transcript, started, &format!("要用户处理（{ask}），两分钟没有回应，先退出")).await);
+                    }
+                }
+                Some(t) = more.recv() => { waiting = None; say(self, &mut ui, &mut transcript, &session, t, &mut said, &mut working) }
                 Some(h) = heard.recv() => match h {
-                    Heard::Text(t) => say(self, &mut ui, &mut transcript, &session, t, &mut said, &mut working),
+                    Heard::Text(t) => { waiting = None; say(self, &mut ui, &mut transcript, &session, t, &mut said, &mut working) }
                     Heard::Partial(t) => ui.partial(&t),
                     Heard::Level(l) => ui.level(l),
                     Heard::Mic(who) => ui.mic(who.map(|w| format!("麦克风被 {w} 占用，可以打字"))),
                 },
                 Some(t) = typed.recv() => match t {
-                    Typed::Text(t) => say(self, &mut ui, &mut transcript, &session, t, &mut said, &mut working),
+                    Typed::Text(t) => { waiting = None; say(self, &mut ui, &mut transcript, &session, t, &mut said, &mut working) }
                     Typed::Mute(on) => if let Some(e) = &ears { e.mute(on); },
                 },
                 Some(text) = exit_rx.recv() => {
@@ -149,18 +186,25 @@ impl Live {
                     Some(Out::Say(t)) => {
                         transcript.push(format!("Computer Live：{t}"));
                         said = true;
-                        ui.reply(&t, needs_user(&t));
+                        let hold = needs_user(&t);
+                        if mode == Mode::Direct { waiting = hold.then(|| (Instant::now(), t.clone())); }
+                        ui.reply(&t, hold);
                     }
                     Some(Out::Acting) => ui.status("正在操作电脑…"),
                     Some(Out::Done(r)) => {
                         // 做的时候补的话手那边合进同一件重做，所以一件结束就是全做完了
                         working = false;
                         ui.status("");
+                        let ok = r.is_ok();
                         match r {
                             Ok(()) => { transcript.push("（这件做完了）".into()); if !said { ui.reply("好了。", false); } }
                             Err(why) => { transcript.push(format!("（这件没做成：{why}）")); if !said { ui.reply("这件没做成。", false); } }
                         }
                         said = false;
+                        // 直接做：这件做完（或没做成）就收工，把电脑还给用户
+                        if mode == Mode::Direct {
+                            break Ended::Summary(summary_text(self, &transcript, started, if ok { "直接做完，自动交还" } else { "没做成，自动交还" }).await);
+                        }
                     }
                     Some(Out::Lost(why)) if why == ESC_STOP => break Ended::Forced,
                     Some(Out::Lost(why)) => { ui.reply("先停下了。", false); break Ended::Summary(summary_text(self, &transcript, started, &format!("手停了：{why}")).await); }
@@ -208,10 +252,17 @@ impl Show {
     fn heard(&mut self, text: &str) { self.send(json!({"heard":text})); self.chat("live_user", text); }
     fn partial(&mut self, text: &str) { self.send(json!({"partial":text})); }
     fn level(&mut self, level: f32) { self.send(json!({"level":level})); }
+    /// 麦克风暂停（true）或在听（false），胶囊按钮跟着变
+    fn muted(&mut self, on: bool) { self.send(json!({"muted":on})); }
     fn mic(&mut self, busy: Option<String>) { self.chat("live", busy.as_deref().unwrap_or("麦克风好了，接着听")); self.send(json!({"mic":busy})); }
     /// hold = 要用户处理的（扫码、验证码），一直留着
     fn reply(&mut self, text: &str, hold: bool) { self.send(json!({"reply":text,"hold":hold})); self.chat("live", text); }
     async fn close(self) { if let Some(c) = self.capsule { c.close().await; } }
+}
+
+/// 渠道名换成给模型看的中文
+fn channel_name(source: &str) -> String {
+    match source { "wechat" => "微信", "telegram" => "Telegram", "feishu" => "飞书", "dingtalk" => "钉钉", "wecom" => "企业微信", "qq" => "QQ", "whatsapp" => "WhatsApp", "app" => "App", "terminal" | "" => "", other => other }.to_owned()
 }
 
 /// 回话里要用户自己动手的（扫码、验证码、接管），胶囊上一直留着，不按字数收起

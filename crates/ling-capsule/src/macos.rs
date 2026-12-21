@@ -252,6 +252,12 @@ impl Ui {
                 self.mic_busy = busy;
                 self.placeholder();
             }
+            Msg::Muted(on) => {
+                self.muted = on;
+                self.button.setImage(Some(&symbol(if on { "mic.fill" } else { "stop.fill" })));
+                if on { self.level = 0.0; }
+                self.placeholder();
+            }
             Msg::Reply { text, hold } => {
                 let until = (!hold).then(|| Instant::now() + reply_time(&text));
                 self.reply = Some((text, until));

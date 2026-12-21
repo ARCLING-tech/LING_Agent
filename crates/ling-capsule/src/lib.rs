@@ -44,6 +44,8 @@ pub enum Msg {
     Level(f32),
     /// None = 麦克风好了；Some = 被占用或打不开，显示在输入条里
     Mic(Option<String>),
+    /// 后台把麦克风设成暂停（true）或在听（false）：「直接做」开场先暂停，按钮显示成暂停
+    Muted(bool),
     Reply { text: String, hold: bool },
 }
 
@@ -56,6 +58,7 @@ pub fn parse(line: &str) -> Option<Msg> {
     if let Some(t) = s("partial") { return Some(Msg::Partial(t)); }
     if let Some(l) = v["level"].as_f64() { return Some(Msg::Level(l.clamp(0.0, 1.0) as f32)); }
     if v.get("mic").is_some() { return Some(Msg::Mic(s("mic"))); }
+    if let Some(on) = v["muted"].as_bool() { return Some(Msg::Muted(on)); }
     None
 }
 
@@ -141,6 +144,7 @@ mod tests {
     fn parses_lines() {
         assert_eq!(parse(r#"{"reply":"好了","hold":false}"#), Some(Msg::Reply { text: "好了".into(), hold: false }));
         assert_eq!(parse(r#"{"mic":null}"#), Some(Msg::Mic(None)));
+        assert_eq!(parse(r#"{"muted":true}"#), Some(Msg::Muted(true)));
         assert_eq!(parse(r#"{"mic":"麦克风被占用"}"#), Some(Msg::Mic(Some("麦克风被占用".into()))));
         assert_eq!(parse(r#"{"level":2}"#), Some(Msg::Level(1.0)));
         assert_eq!(parse("乱码"), None);
