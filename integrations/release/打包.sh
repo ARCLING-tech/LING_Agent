@@ -2,7 +2,7 @@
 # 打发布包：ling 程序、听写模型（models 文件夹，约 230 MB）、Computer Live 要的 FreeFall（python 文件夹：自带 Python + FreeFall，约 130 MB）
 # 放在同一个文件夹里，解压就能用。LING 运行时不下载任何东西，只有打包时联网。
 # 用法：bash integrations/release/打包.sh [mac|windows|linux]，不写就是本机平台。包放在 dist/，三个平台都是 zip。
-# 包里：点击该文件直接安装（.command / .bat / .sh）、使用说明.md、ling 程序、models、python。
+# 包里：点击该文件直接安装（.command / .bat / .sh）、使用说明.md、ling 程序、models、python；Linux 包另有 lib（桌面库）。
 # Mac 包要签名就设 LING_SIGN_ID（Developer ID Application 证书名），再设 LING_NOTARY_PROFILE（notarytool 存好的钥匙串配置名）就顺便公证。
 # 模型只下载一次，存在 dist/models；已经有模型的话用 LING_MODELS=那个 models 文件夹 跳过下载。
 # Windows 包在 Mac 上用 cargo xwin 编。Linux 包在 Linux 上直接编；在 Mac 上用 cargo zigbuild 交叉编译，
@@ -24,8 +24,10 @@ case "$target" in
     t="$(echo "$triple" | tr 'a-z-' 'A-Z_')"; export "CARGO_TARGET_${t}_RUSTFLAGS=$remap"
     cargo build --release -p ling-cli; exe=${CARGO_TARGET_DIR:-target}/release/ling; arch="$(uname -m)" ;;
   linux)
+    # 先在 ling 旁边的 lib 里找桌面库（准备Linux桌面库.sh 放进去的），没桌面的服务器也能启动
+    rpath='-C link-arg=-Wl,-rpath,$ORIGIN/lib'
     if [ "$(uname -s)" = Linux ]; then
-      export RUSTFLAGS="$remap"
+      export RUSTFLAGS="$remap $rpath"
       cargo build --release -p ling-cli; exe=${CARGO_TARGET_DIR:-target}/release/ling; arch="$(uname -m)"
     else
       s="${LING_LINUX_SYSROOT:?在 Mac 上打 linux 包要设 LING_LINUX_SYSROOT（Ubuntu 24.04 amd64 的 sysroot）}"
@@ -34,7 +36,7 @@ case "$target" in
       export BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu="--sysroot=$s -I$s/usr/include -I$s/usr/include/x86_64-linux-gnu"
       export LIBCLANG_PATH="${LIBCLANG_PATH:-/opt/homebrew/opt/llvm/lib}"
       # sysroot 是 24.04 的库，里面引用了 glibc 2.38 的符号；运行时用的是用户系统自己的库，所以链接时不检查这些库内部的引用
-      export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-L native=$s/usr/lib/x86_64-linux-gnu -C link-arg=-Wl,--allow-shlib-undefined $remap"
+      export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-L native=$s/usr/lib/x86_64-linux-gnu -C link-arg=-Wl,--allow-shlib-undefined $remap $rpath"
       cargo zigbuild --release -p ling-cli --target x86_64-unknown-linux-gnu.2.35
       exe=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ling; arch=x86_64
     fi ;;
@@ -64,6 +66,7 @@ chmod +x "$out/$(basename "$exe")"
 case "$target" in
   mac|windows|linux) bash integrations/release/准备FreeFall.sh "$target" "$out" ;;
 esac
+[ "$target" != linux ] || bash integrations/release/准备Linux桌面库.sh "$out"
 # FreeFall 的命令行入口脚本（python/bin、site-packages/bin 里）第一行写死了打包机上的路径，LING 用 python -m freefall 不用它们，删掉
 find "$out/python" -type f -path '*/bin/*' | while IFS= read -r f; do
   if head -c 2 "$f" | grep -q '#!' && head -n 1 "$f" | grep -qF -e "$root" -e "$HOME"; then rm -f "$f"; fi

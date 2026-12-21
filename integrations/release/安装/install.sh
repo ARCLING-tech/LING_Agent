@@ -15,6 +15,8 @@ mkdir -p "$(dirname "$dest")" "$bin"
 rm -rf "$dest.new"
 mkdir "$dest.new"
 cp -R "$src/ling" "$src/models" "$src/python" "$dest.new/" || fail "复制文件失败"
+# Linux 包带的桌面库（ling 先在自己旁边的 lib 里找）
+if [ -d "$src/lib" ]; then cp -R "$src/lib" "$dest.new/" || fail "复制文件失败"; fi
 [ -f "$src/使用说明.md" ] && cp "$src/使用说明.md" "$dest.new/"
 chmod +x "$dest.new/ling"
 # Mac：去掉「从网上下载」的标记，免得系统再拦

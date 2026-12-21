@@ -8,6 +8,7 @@
 | [noVNC 1.7.0 源码](https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz) | MPL-2.0。远程网页携带打包后的 `integrations/remote/novnc.js`。见 `noVNC-LICENSE.txt`、`noVNC-MPL-2.0.txt`。 |
 | [pako](https://github.com/nodeca/pako) | MIT。随 noVNC 打包。见 `pako-LICENSE.txt`。 |
 | [python-build-standalone](https://github.com/astral-sh/python-build-standalone) | 发布包里的 `python` 文件夹是它打好的 CPython 3.12（PSF 许可证；内含 OpenSSL、SQLite、zlib 等，各自许可证在 `python` 文件夹里）。FreeFall 的 Python 依赖（mcp、pydantic、uvicorn、cryptography、pyobjc / pywin32 等）一并装在里面，许可证见各自的 `*.dist-info`。打包时由 `integrations/release/准备FreeFall.sh` 下载并按官方 SHA256SUMS 校验，不随源码分发。 |
+| [X.Org 客户端库](https://www.x.org/)、[libxkbcommon](https://xkbcommon.org/)、[libbsd](https://libbsd.freedesktop.org/)、[libmd](https://www.hadrons.org/software/libmd/) | MIT/X11 及 BSD 类许可。Linux 发布包的 `lib` 文件夹附带 Ubuntu 22.04 的 libX11、libXi、libXtst、libXext、libxcb、libXau、libXdmcp、libxkbcommon、libbsd、libmd，供没有桌面的系统启动 `ling`；各自的版权与许可在 `lib/版权`。打包时由 `integrations/release/准备Linux桌面库.sh` 下载并按 SHA256 校验，不随源码分发。 |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0。Computer Live 的本机听写，经 `sherpa-onnx` crate 链接，编译时下载官方预编译库（内含 ONNX Runtime，MIT）。 |
 | [SenseVoice](https://github.com/FunAudioLLM/SenseVoice)、[Silero VAD](https://github.com/snakers4/silero-vad) | 分别按各自模型许可使用（SenseVoice 模型许可、MIT）。不随源码分发，由 `integrations/voice/下载模型.sh` 从 sherpa-onnx 发布页下载。 |
 
