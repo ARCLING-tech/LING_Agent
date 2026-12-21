@@ -6,7 +6,7 @@ LING Agent 是我们开发的个人 AI 助理（Personal Agent），与 Grok Bot
 
 - **本地部署**：不运行在第三方的云端电脑中，而是运行在用户自己的电脑或服务器上，直接使用这台机器。
 - **无 App 界面**：在终端中对话；不在电脑前时，可通过微信、Telegram 等渠道发送消息。
-- **模型自选**：不绑定特定厂商，使用用户自己的 API 密钥，支持 OpenAI、Anthropic、Gemini、DeepSeek 等。
+- **模型自选**：不绑定特定厂商，使用用户自己的 API 密钥，支持 OpenAI、Anthropic、Gemini、DeepSeek、MiniMax、小米 MiMo、通义千问、Kimi、智谱 GLM 等。
 - **数据本地存储**：聊天记录、记忆和文件均只保存在用户自己的机器上。
 - **三平台支持**：支持 macOS、Windows、Linux。
 
@@ -24,7 +24,7 @@ LING 无需有人值守，适合部署在一台长期开机的闲置设备上，
 - **Computer Use**：子 Agent 在后台使用独立的浏览器完成任务，不占用用户屏幕，适合远程下达、无需人工值守的任务。
 - **Computer Live**：用户在电脑前时，可通过语音或文字下达指令，LING 当场操作这台电脑，屏幕顶部的胶囊会显示当前操作和回复。该功能类似 OpenAI 的 Skydive，基于开源项目 [FreeFall](https://github.com/walidboulanouar/freefall) 实现，并与个人助理深度结合：对话中可随时让它动手操作，操作结束后回到对话。
 - 两种电脑操作方式可按场景切换：用户在电脑前时使用 Computer Live，不在时使用 Computer Use；用户也可以明确指定使用哪一种。
-- 其他功能：MCP 服务、本地密码库、搜索、图片生成，以及可在手机浏览器中访问的远程网页。
+- 其他功能：MCP 服务、本地密码库、联网搜索（模型自带搜索或博查、Tavily、Brave 等搜索服务）、图片生成，以及可在手机浏览器中访问的远程网页。
 
 ## 拓展用法：连接 AI 硬件
 

@@ -60,8 +60,18 @@ const PARTS: &[(&str, &str)] = &[
     ),
 ];
 
+/// 能不能联网搜索，填不同的话
+const SEARCH: &[(&str, &str, &str)] = &[
+    ("{{part:search.front}}", include_str!("../templates/search-front.txt"), include_str!("../templates/search-front-off.txt")),
+    ("{{part:search.worker}}", include_str!("../templates/search-worker.txt"), include_str!("../templates/search-worker-off.txt")),
+];
+
 pub fn render(template: &str, config: &ling_store::Config) -> String {
     let mut text = template.to_owned();
+    if SEARCH.iter().any(|(slot, ..)| text.contains(slot)) {
+        let on = ling_model::Client::configured(config, &config.models.front).can_search();
+        for (slot, yes, no) in SEARCH { text = text.replace(slot, (if on { yes } else { no }).trim_end()); }
+    }
     for (slot, part) in PARTS {
         if !text.contains(slot) {
             continue;

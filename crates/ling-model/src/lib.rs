@@ -3,6 +3,8 @@ pub mod chatgpt;
 #[cfg(feature="chatgpt-web")]
 mod ws;
 mod formats;
+mod search;
+pub use search::{builtin_search, try_service as try_search_service};
 use eventsource_stream::Eventsource;
 use futures_util::{Stream, StreamExt};
 #[cfg(feature="chatgpt-web")]
@@ -117,7 +119,7 @@ fn session_id(key: &str) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Route { Auto, Gpt, Api }
+enum Route { Auto, Gpt, #[cfg_attr(not(test), allow(dead_code))] Api }
 
 #[derive(Clone)]
 pub struct Client {
@@ -126,6 +128,8 @@ pub struct Client {
     fallback: Option<(Backend, Model)>,
     /// base、key 这家的接口格式（Responses / Chat Completions / Anthropic / Gemini）
     kind: Kind,
+    /// 联网搜索的做法（按 [search] 设置和各家模型自带的搜索）；None = 不能搜
+    search: Option<Arc<search::Plan>>,
     http: reqwest::Client, base: String, key: String, #[cfg(feature="chatgpt-web")] gpt: Option<Arc<chatgpt::ChatGpt>>, #[cfg(feature="chatgpt-web")] ws: Option<Arc<tokio::sync::Mutex<ws::Session>>> }
 /// 模型回的事件，HTTP（SSE）和长连接共用一套处理
 type Events<'a> = std::pin::Pin<Box<dyn Stream<Item = Result<Value, ModelError>> + Send + 'a>>;
@@ -133,7 +137,7 @@ impl Client {
     #[cfg(not(feature="chatgpt-web"))]
     pub fn with_long_connection(self) -> Self { self }
     pub fn new(base: &str, key: &str) -> Self {
-        Self { providers: Arc::new(Config::default().backends()), web_role: None, fallback: None, kind: Kind::OpenaiCompatible,
+        Self { providers: Arc::new(Config::default().backends()), web_role: None, fallback: None, kind: Kind::OpenaiCompatible, search: None,
             http: reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).build().expect("HTTP 客户端可创建"), base: base.trim_end_matches('/').into(), key: key.into(), #[cfg(feature="chatgpt-web")] gpt: chatgpt::global(), #[cfg(feature="chatgpt-web")] ws: None }
     }
     pub fn configured(config: &Config, role: &Model) -> Self {
@@ -153,12 +157,15 @@ impl Client {
         });
         #[cfg(feature="chatgpt-web")]
         if !config.modules.web() { client.gpt = None; }
-        client.providers = Arc::new(providers);
+        client.search = search::Plan::from_config(config).map(Arc::new);
+        // 设成不搜时，网页通道的搜索也不用
+        if config.search.mode == ling_store::SearchMode::Off { client.providers = Arc::new(providers.into_iter().map(|mut p| { p.search = None; p }).collect()); }
+        else { client.providers = Arc::new(providers); }
         client
     }
 
     pub fn can_image(&self) -> bool { self.providers.iter().any(|p|p.image_model().is_some()) }
-    pub fn can_search(&self) -> bool { self.providers.iter().any(|p|p.search_model().is_some()) }
+    pub fn can_search(&self) -> bool { self.search.is_some() || self.providers.iter().any(|p| p.web() && p.search_model().is_some()) }
 
     fn for_api(&self, p: &Backend) -> Self {
         let mut api = self.clone();
@@ -455,11 +462,11 @@ impl Client {
     pub async fn search_web(&self, query: &str, cancel: CancellationToken) -> Result<String, ModelError> {
         let query = query.trim();
         if query.is_empty() { return Err(ModelError::Failed("搜索词不能为空".into())); }
-        let instructions = "必须使用托管 web_search 查询。只返回查到的要点和对应来源的完整网址。没有可靠资料就说明。";
         #[cfg(feature="chatgpt-web")]
         if let Some(model) = self.providers.iter().filter(|p|p.web()).find_map(Backend::search_model)
             && self.gpt.as_ref().is_some_and(|g| !g.is_down()) {
-            let request = Request { model: model.into(), effort: "low".into(), max_output_tokens: 4096, instructions: instructions.into(),
+            let request = Request { model: model.into(), effort: "low".into(), max_output_tokens: 4096,
+                instructions: "必须使用托管 web_search 查询。只返回查到的要点和对应来源的完整网址。没有可靠资料就说明。".into(),
                 input: vec![Item::message("user", self.redact(query))], tools: vec![json!({"type":"web_search"})], cache_key: "ling-search".into() };
             let searched = |items: &[Item]| items.iter().any(|i| matches!(i, Item::ProviderItem { value } if value["type"] == "web_search_call"));
             match self.collect(request, cancel.clone(), Route::Gpt).await {
@@ -469,31 +476,11 @@ impl Client {
                 Err(error) => self.gpt_log(&format!("网页搜索失败（{error}），尝试其他已配置的搜索提供方")),
             }
         }
-        let (api,model) = self.providers.iter().filter(|p|!p.web())
-            .find_map(|p|p.search_model().map(|m|(p,m)))
-            .ok_or_else(||ModelError::Failed("没有可用的搜索提供方".into()))?;
-        let request = Request {
-            model: model.into(), effort: "none".into(), max_output_tokens: 4096, instructions: instructions.into(),
-            input: vec![Item::message("user", self.redact(query))],
-            tools: vec![json!({"type":"web_search"})], cache_key: "ling-search".into(),
-        };
-        let mut stream = self.for_api(api).stream_on(request, cancel, Route::Api);
-        let mut answer = String::new();
-        while let Some(event) = stream.recv().await {
-            match event? {
-                Event::Text(delta) => answer.push_str(&delta),
-                Event::Retry(_) => answer.clear(),
-                Event::Completed { usage, .. } => {
-                    if usage["server_tool_use"]["tool_search"].as_u64().unwrap_or(0) == 0 {
-                        return Err(ModelError::Failed("托管搜索没有返回成功查询记录".into()));
-                    }
-                    if answer.trim().is_empty() { return Err(ModelError::Failed("搜索没有返回摘要".into())); }
-                    return Ok(answer);
-                }
-                Event::Reasoning(_) => {}
-            }
-        }
-        Err(ModelError::Transient)
+        let plan = self.search.as_ref().ok_or_else(|| ModelError::Failed("没有配置联网搜索".into()))?;
+        search::run(&self.http, plan, &self.redact(query), cancel).await.map_err(|e| match e {
+            ModelError::Failed(text) => ModelError::Failed(self.redact(&text)),
+            other => other,
+        })
     }
     /// 只走 GPT（不退回）发一句话：返回回答、第一个字用时、总用时，给 `ling chatgpt test` 量速度
     #[cfg(feature="chatgpt-web")]
@@ -695,8 +682,9 @@ effort = "low"
 
         let server = tokio::spawn(async move {
             for (path,model,content,body) in [
-                ("/responses","search-test","text/event-stream",
-                 "data: {\"type\":\"response.output_text.delta\",\"delta\":\"收到\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"output\":[],\"usage\":{\"server_tool_use\":{\"tool_search\":1}}}}\n\n"),
+                // 搜索单独发一次、不走流式：回整段 JSON
+                ("/responses","search-test","application/json",
+                 r#"{"output":[{"type":"web_search_call"},{"type":"message","content":[{"type":"output_text","text":"收到"}]}]}"#),
                 ("/images/generations","image-test","application/json",r#"{"data":[{"b64_json":"AQI="}]}"#)
             ] {
                 let (socket,_) = listener.accept().await?;

@@ -2,26 +2,36 @@
 use crate::init::{Setup, configured};
 use anyhow::Result;
 use crossterm::{cursor::{Hide, MoveTo, Show}, event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, queue, style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor}, terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen}};
-use ling_store::{Backend, Config, Kind, Model};
+use ling_store::{Backend, Config, Kind, Model, SEARCH_SERVICES, SearchMode};
 use std::{io::{self, Write}, path::Path, time::Duration};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-pub struct Provider { pub label: &'static str, pub note: &'static str, pub kind: Kind, pub base: &'static str, pub model: &'static str, pub effort: &'static str, pub key_hint: &'static str }
-/// 选了前四家：格式、地址、推荐模型、推理强度都自动填好；最后一项「其他」才问地址
-pub const PROVIDERS: [Provider; 5] = [
-    Provider { label: "DeepSeek", note: "", kind: Kind::OpenaiCompatible, base: "https://api.deepseek.com", model: "deepseek-flash", effort: "low", key_hint: "在 platform.deepseek.com 的「API Keys」里创建" },
-    Provider { label: "OpenAI（ChatGPT）", note: "", kind: Kind::OpenaiCompatible, base: "https://api.openai.com/v1", model: "gpt-6.2-sol", effort: "low", key_hint: "在 platform.openai.com 的「API keys」里创建" },
-    Provider { label: "Claude", note: "", kind: Kind::Anthropic, base: "https://api.anthropic.com/v1", model: "claude-opus-5-5", effort: "", key_hint: "在 console.anthropic.com 的「API Keys」里创建" },
-    Provider { label: "Gemini", note: "", kind: Kind::Gemini, base: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash", effort: "", key_hint: "在 aistudio.google.com 的「Get API key」里创建" },
-    Provider { label: "其他", note: "兼容 OpenAI 接口的模型", kind: Kind::ChatCompletions, base: "", model: "", effort: "", key_hint: "按那家服务的说明获取；本机模型可以留空" },
+/// reasoning：这家认不认推理强度参数，不认的不设，免得接口报错
+pub struct Provider { pub label: &'static str, pub note: &'static str, pub kind: Kind, pub base: &'static str, pub model: &'static str, pub reasoning: bool, pub key_hint: &'static str }
+/// 选了列出的这几家：格式、地址、推荐模型都自动填好；最后一项「其他」才问地址
+pub const PROVIDERS: [Provider; 10] = [
+    Provider { label: "DeepSeek", note: "", kind: Kind::OpenaiCompatible, base: "https://api.deepseek.com", model: "deepseek-flash", reasoning: true, key_hint: "在 platform.deepseek.com 的「API Keys」里创建" },
+    Provider { label: "OpenAI（ChatGPT）", note: "", kind: Kind::OpenaiCompatible, base: "https://api.openai.com/v1", model: "gpt-6.2-sol", reasoning: true, key_hint: "在 platform.openai.com 的「API keys」里创建" },
+    Provider { label: "Claude", note: "", kind: Kind::Anthropic, base: "https://api.anthropic.com/v1", model: "claude-opus-5-5", reasoning: true, key_hint: "在 console.anthropic.com 的「API Keys」里创建" },
+    Provider { label: "Gemini", note: "", kind: Kind::Gemini, base: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash", reasoning: true, key_hint: "在 aistudio.google.com 的「Get API key」里创建" },
+    Provider { label: "MiniMax", note: "", kind: Kind::Anthropic, base: "https://api.minimaxi.com/anthropic/v1", model: "MiniMax-M4", reasoning: false, key_hint: "在 platform.minimaxi.com 的「接口密钥」里创建" },
+    Provider { label: "小米 MiMo", note: "", kind: Kind::ChatCompletions, base: "https://api.xiaomimimo.com/v1", model: "mimo-v2.6-flash", reasoning: false, key_hint: "在 platform.xiaomimimo.com 的「API Keys」里创建" },
+    Provider { label: "通义千问", note: "", kind: Kind::ChatCompletions, base: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus", reasoning: false, key_hint: "在阿里云百炼控制台的「API-KEY」里创建" },
+    Provider { label: "Kimi", note: "", kind: Kind::ChatCompletions, base: "https://api.moonshot.cn/v1", model: "kimi-k3.1-pro", reasoning: false, key_hint: "在 platform.moonshot.cn 的「API Key 管理」里创建" },
+    Provider { label: "智谱 GLM", note: "", kind: Kind::ChatCompletions, base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-5.4", reasoning: false, key_hint: "在 open.bigmodel.cn 的「API Keys」里创建" },
+    Provider { label: "其他", note: "兼容 OpenAI 接口的模型", kind: Kind::ChatCompletions, base: "", model: "", reasoning: false, key_hint: "按那家服务的说明获取；本机模型可以留空" },
 ];
 const STYLES: [(&str, &str); 3] = [("简洁", "先说结论，话不多"), ("沉稳", "语气平和，讲依据"), ("活泼", "轻快自然，多给选项")];
 const KEY_WRONG: &str = "密钥不对：已经清空，重新粘贴一次";
 const OTHER: usize = PROVIDERS.len() - 1;
+/// 搜索这一步的三个选项
+const SEARCH_MODEL: usize = 0;
+const SEARCH_SERVICE: usize = 1;
+const SEARCH_OFF: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Step { Overwrite, Call, Name, Style, Provider, Base, Model, Key, Worker, WorkerProvider, WorkerBase, WorkerModel, WorkerKey, Live, LiveProvider, LiveBase, LiveModel, LiveKey }
+enum Step { Overwrite, Call, Name, Style, Provider, Base, Model, Key, Worker, WorkerProvider, WorkerBase, WorkerModel, WorkerKey, Live, LiveProvider, LiveBase, LiveModel, LiveKey, Search, SearchService, SearchKey }
 
 /// 一家模型的答案：主模型一份，子 Agent、Computer Live 另配时各一份
 #[derive(Default)]
@@ -30,7 +40,7 @@ impl Slot {
     /// effort：主模型、Computer Live 用 low，子 Agent 用 medium；「其他」不知道认不认，不设
     fn answer(&self, effort: &str) -> crate::init::Backend {
         let p = &PROVIDERS[self.provider];
-        let effort = if self.provider == OTHER { "" } else { effort };
+        let effort = if p.reasoning { effort } else { "" };
         crate::init::Backend { kind: p.kind, base_url: self.base.trim().into(), model: self.model.trim().into(), effort: effort.into(), key: self.key.trim().into() }
     }
 }
@@ -38,6 +48,8 @@ impl Slot {
 struct State {
     fresh: bool, step: Step, overwrite: usize, call: String, name: String, style: usize,
     main: Slot, worker: usize, sub: Slot, live: usize, other: Slot,
+    /// 搜索：选项、选的服务、服务的密钥；chosen = 用户自己选过（没选过就按模型能不能搜给默认）
+    search: usize, service: usize, search_key: String, search_chosen: bool,
     /// 已有设置时预填（/settings、重新 ling init）；主模型密钥原来走环境变量的记下变量名
     prefilled: bool, key_env: Option<String>,
     message: String, error: bool, busy: bool, tested_failed: bool,
@@ -47,6 +59,7 @@ impl State {
         Self { fresh, step: if fresh { Step::Call } else { Step::Overwrite }, overwrite: 0, call: String::new(), name: "LING".into(), style: 0,
             // 子模型、Computer Live 选其他时先选中推荐的 OpenAI
             main: Slot::default(), worker: 0, sub: Slot { provider: 1, ..Slot::default() }, live: 0, other: Slot { provider: 1, ..Slot::default() },
+            search: SEARCH_MODEL, service: 0, search_key: String::new(), search_chosen: false,
             prefilled: false, key_env: None,
             message: String::new(), error: false, busy: false, tested_failed: false }
     }
@@ -75,6 +88,10 @@ impl State {
         let (front, worker) = (&config.models.front, &config.models.worker);
         if !(worker.provider == front.provider && worker.model == front.model) && let Some(sub) = slot(worker) { self.worker = 1; self.sub = sub; }
         if let Some(live) = config.models.live.as_ref().and_then(|m| slot(m)) { self.live = 1; self.other = live; }
+        self.search = match config.search.mode { SearchMode::Model => SEARCH_MODEL, SearchMode::Service => SEARCH_SERVICE, SearchMode::Off => SEARCH_OFF };
+        self.search_chosen = true;
+        if let Some(i) = SEARCH_SERVICES.iter().position(|(id, ..)| *id == config.search.service) { self.service = i; }
+        self.search_key = config.search.key().to_owned();
         self.prefilled = true;
     }
     /// 这次要走的步骤（「其他」多一步填地址；Computer Live 另配才问那一家）
@@ -94,7 +111,26 @@ impl State {
             if self.other.provider == OTHER { steps.push(Step::LiveBase); }
             steps.extend([Step::LiveModel, Step::LiveKey]);
         }
+        steps.push(Step::Search);
+        if self.search == SEARCH_SERVICE { steps.extend([Step::SearchService, Step::SearchKey]); }
         steps
+    }
+    /// 搜索用哪家模型自带的：子模型另配时先看子模型那家，不支持再看主模型那家；都不支持是 None
+    fn builtin(&self) -> Option<&'static str> {
+        let worker = (self.worker == 1).then_some(&self.sub);
+        worker.into_iter().chain([&self.main]).find_map(|slot| {
+            let p = &PROVIDERS[slot.provider];
+            let base = if slot.base.trim().is_empty() { p.base } else { slot.base.trim() };
+            ling_model::builtin_search(p.kind, base)
+        })
+    }
+    /// 进入搜索这一步时：没自己选过就按模型能不能搜给默认；模型换成不能搜的就改成不搜
+    fn settle_search(&mut self) {
+        let can = self.builtin().is_some();
+        if !self.search_chosen { self.search = if can { SEARCH_MODEL } else { SEARCH_OFF }; }
+        else if self.search == SEARCH_MODEL && !can { self.search = SEARCH_OFF; }
+        // 选 DeepSeek 搜索接口又是 DeepSeek 的模型，密钥先填上同一个
+        if self.search_key.is_empty() && SEARCH_SERVICES[self.service].0 == "deepseek" && self.main.provider == 0 { self.search_key = self.main.key.trim().into(); }
     }
     fn last(&self) -> bool { self.steps().last() == Some(&self.step) }
     /// 这一步填的是哪一家模型
@@ -112,27 +148,43 @@ impl State {
             Step::Base | Step::WorkerBase | Step::LiveBase => Some(&mut self.slot_mut().base),
             Step::Model | Step::WorkerModel | Step::LiveModel => Some(&mut self.slot_mut().model),
             Step::Key | Step::WorkerKey | Step::LiveKey => Some(&mut self.slot_mut().key),
+            Step::SearchKey => Some(&mut self.search_key),
             _ => None,
         }
     }
-    fn options(&self) -> Option<(Vec<(&'static str, &'static str)>, usize)> {
+    fn options(&self) -> Option<(Vec<(String, String)>, usize)> {
+        let list = |items: &[(&str, &str)]| items.iter().map(|(l, n)| (l.to_string(), n.to_string())).collect::<Vec<_>>();
         match self.step {
-            Step::Overwrite => Some((vec![("重新设置", "覆盖原来的设置"), ("取消", "保持原样退出")], self.overwrite)),
-            Step::Style => Some((STYLES.to_vec(), self.style)),
-            Step::Provider => Some((PROVIDERS.iter().map(|p| (p.label, p.note)).collect(), self.slot().provider)),
-            Step::WorkerProvider | Step::LiveProvider => Some((PROVIDERS.iter().map(|p| (p.label, p.note)).collect(), self.slot().provider)),
-            Step::Worker => Some((vec![("和主模型一样", ""), ("选择其他", "")], self.worker)),
-            Step::Live => Some((vec![("和主模型一样", ""), ("选择其他", "推荐 GPT 6.2 Sol，综合速度最快")], self.live)),
+            Step::Overwrite => Some((list(&[("重新设置", "覆盖原来的设置"), ("取消", "保持原样退出")]), self.overwrite)),
+            Step::Style => Some((list(&STYLES), self.style)),
+            Step::Provider | Step::WorkerProvider | Step::LiveProvider => Some((PROVIDERS.iter().map(|p| (p.label.into(), p.note.into())).collect(), self.slot().provider)),
+            Step::Worker => Some((list(&[("和主模型一样", ""), ("选择其他", "")]), self.worker)),
+            Step::Live => Some((list(&[("和主模型一样", ""), ("选择其他", "推荐 GPT 6.2 Sol，综合速度最快")]), self.live)),
+            Step::Search => {
+                let builtin = match self.builtin() {
+                    Some("小米 MiMo") => "小米 MiMo 自带，需先在 MiMo 控制台开通联网搜索插件".into(),
+                    Some(name) => format!("{name} 自带的联网搜索"),
+                    None => "所选模型没有自带搜索，不能选".into(),
+                };
+                Some((vec![("用模型自带的搜索".into(), builtin), ("另配搜索服务".into(), "博查、Tavily、Brave 或 DeepSeek 搜索接口".into()),
+                    ("不联网搜索".into(), "只能查本机文件和你给的网址".into())], self.search))
+            }
+            Step::SearchService => Some((SEARCH_SERVICES.iter().map(|(_, l, n, _)| (l.to_string(), n.to_string())).collect(), self.service)),
             _ => None,
         }
     }
     fn select(&mut self, delta: isize) {
+        // 模型不能搜时跳过「用模型自带的搜索」
+        let skip = self.step == Step::Search && self.builtin().is_none();
         let (len, slot) = match self.step {
             Step::Overwrite => (2, &mut self.overwrite), Step::Style => (STYLES.len(), &mut self.style), Step::Worker => (2, &mut self.worker), Step::Live => (2, &mut self.live),
             Step::Provider | Step::WorkerProvider | Step::LiveProvider => (PROVIDERS.len(), &mut self.slot_mut().provider),
+            Step::Search => { self.search_chosen = true; (3, &mut self.search) }
+            Step::SearchService => (SEARCH_SERVICES.len(), &mut self.service),
             _ => return,
         };
         *slot = (*slot as isize + delta).rem_euclid(len as isize) as usize;
+        if skip && *slot == SEARCH_MODEL { *slot = (*slot as isize + delta).rem_euclid(len as isize) as usize; }
     }
     fn go(&mut self, offset: isize) -> bool {
         let steps = self.steps();
@@ -141,6 +193,7 @@ impl State {
         if next < 0 || next as usize >= steps.len() { return false; }
         self.step = steps[next as usize];
         self.message.clear(); self.error = false; self.tested_failed = false;
+        if self.step == Step::Search { self.settle_search(); }
         true
     }
     fn question(&self) -> (String, String) {
@@ -160,6 +213,10 @@ impl State {
                 if self.prefilled && !slot.key.is_empty() { "已填好现在用的密钥，回车沿用；要换就删掉重新粘贴".into() } else { p.key_hint.into() }),
             Step::Worker => ("请选择子模型".into(), "子模型负责在后台做查资料、写东西".into()),
             Step::Live => ("Computer Live 用哪个模型？".into(), "Computer Live 看着屏幕替你操作电脑".into()),
+            Step::Search => ("联网搜索怎么做？".into(), "查天气、新闻、最新资料时要用；以后可以在 /settings 里改".into()),
+            Step::SearchService => ("用哪个搜索服务？".into(), String::new()),
+            Step::SearchKey => (format!("粘贴 {} 的 API 密钥", SEARCH_SERVICES[self.service].1),
+                if self.prefilled && !self.search_key.is_empty() { "已填好现在用的密钥，回车沿用；要换就删掉重新粘贴".into() } else { SEARCH_SERVICES[self.service].3.into() }),
         }
     }
     fn setup(&self) -> Setup {
@@ -170,6 +227,11 @@ impl State {
             key_env: self.key_env.clone().filter(|var| std::env::var(var).is_ok_and(|k| k.trim() == self.main.key.trim())), channels: Vec::new(),
             worker: Some(if self.worker == 1 { self.sub.answer("medium") } else { self.main.answer("medium") }),
             live: (self.live == 1).then(|| self.other.answer("low")),
+            search: Some(crate::init::SearchSetup {
+                mode: match self.search { SEARCH_MODEL => SearchMode::Model, SEARCH_SERVICE => SearchMode::Service, _ => SearchMode::Off },
+                service: if self.search == SEARCH_SERVICE { SEARCH_SERVICES[self.service].0.into() } else { String::new() },
+                key: if self.search == SEARCH_SERVICE { self.search_key.trim().into() } else { String::new() },
+            }),
         }
     }
 }
@@ -207,7 +269,7 @@ pub async fn run(home: &Path, settings: bool) -> Result<Option<Setup>> {
                     KeyCode::Up => state.select(-1),
                     KeyCode::Down => state.select(1),
                     KeyCode::Backspace => if let Some(field) = state.text() { let cut = field.grapheme_indices(true).last().map_or(0, |(i, _)| i); field.truncate(cut); },
-                    KeyCode::Tab if matches!(state.step, Step::Key | Step::WorkerKey | Step::LiveKey) && state.tested_failed => { if state.last() { return Ok(Some(state.setup())); } state.go(1); },
+                    KeyCode::Tab if matches!(state.step, Step::Key | Step::WorkerKey | Step::LiveKey | Step::SearchKey) && state.tested_failed => { if state.last() { return Ok(Some(state.setup())); } state.go(1); },
                     KeyCode::Enter => if let Some(done) = enter(&mut state).await? { return Ok(done); },
                     KeyCode::Char(c) if !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => if let Some(field) = state.text() { field.push(c); },
                     _ => {}
@@ -256,7 +318,21 @@ async fn enter(state: &mut State) -> Result<Option<Option<Setup>>> {
                 Err(reason) => { if reason == KEY_WRONG { state.slot_mut().key.clear(); } else { state.tested_failed = true; } return fail(state, &reason); }
             }
         }
-        Step::Live if state.last() => return Ok(Some(Some(state.setup()))),
+        Step::Search if state.search == SEARCH_MODEL && state.builtin().is_none() => return fail(state, "所选模型没有自带搜索：选另配搜索服务，或不联网搜索"),
+        Step::SearchKey => {
+            if state.search_key.trim().is_empty() { return fail(state, "还没粘贴密钥"); }
+            state.busy = true; state.error = false; state.message = "正在试搜一次……".into();
+            draw(state)?;
+            let result = ling_model::try_search_service(SEARCH_SERVICES[state.service].0, &state.search_key).await;
+            state.busy = false;
+            while event::poll(Duration::ZERO)? { let _ = event::read(); }
+            match result {
+                Ok(()) => return Ok(Some(Some(state.setup()))),
+                Err(reason) if reason.contains("密钥") => { state.search_key.clear(); return fail(state, "密钥不对或没有开通：已经清空，重新粘贴一次"); }
+                Err(reason) => { state.tested_failed = true; return fail(state, &reason.chars().take(80).collect::<String>()); }
+            }
+        }
+        _ if state.options().is_some() && state.last() => return Ok(Some(Some(state.setup()))),
         _ => {}
     }
     state.go(1);
@@ -323,7 +399,8 @@ fn draw(state: &State) -> Result<()> {
             lines.push((line, if i == chosen { Tone::Pick } else { Tone::Plain }));
         }
     } else {
-        let mut field = match state.step { Step::Call => state.call.clone(), Step::Name => state.name.clone(), Step::Base | Step::WorkerBase | Step::LiveBase => state.slot().base.clone(), Step::Model | Step::WorkerModel | Step::LiveModel => state.slot().model.clone(), _ => "•".repeat(state.slot().key.chars().count().min(inner - 2)) };
+        let mut field = match state.step { Step::Call => state.call.clone(), Step::Name => state.name.clone(), Step::Base | Step::WorkerBase | Step::LiveBase => state.slot().base.clone(), Step::Model | Step::WorkerModel | Step::LiveModel => state.slot().model.clone(),
+            Step::SearchKey => "•".repeat(state.search_key.chars().count().min(inner - 2)), _ => "•".repeat(state.slot().key.chars().count().min(inner - 2)) };
         while field.width() > inner - 2 { field = field.graphemes(true).skip(1).collect(); }
         box_row = Some((lines.len() + 1, field.width()));
         lines.push((format!("┌{}┐", "─".repeat(inner + 2)), Tone::Plain));
@@ -333,7 +410,7 @@ fn draw(state: &State) -> Result<()> {
     lines.push((String::new(), Tone::Plain));
     lines.push((state.message.clone(), if state.error { Tone::Error } else { Tone::Dim }));
     lines.push((String::new(), Tone::Plain));
-    let key_step = matches!(state.step, Step::Key | Step::WorkerKey | Step::LiveKey);
+    let key_step = matches!(state.step, Step::Key | Step::WorkerKey | Step::LiveKey | Step::SearchKey);
     let keys = if state.busy { "" }
         else if state.options().is_some() && state.last() { "↑↓ 选择 · 回车完成 · Esc 返回" }
         else if state.options().is_some() { "↑↓ 选择 · 回车确定 · Esc 返回" }
@@ -376,9 +453,9 @@ mod tests {
     #[test]
     fn steps_follow_provider_and_back_keeps_edits() {
         let mut s = State::new(true);
-        assert_eq!(s.steps().len(), 8);
-        s.main.provider = OTHER;
         assert_eq!(s.steps().len(), 9);
+        s.main.provider = OTHER;
+        assert_eq!(s.steps().len(), 10);
         s.step = Step::Provider;
         s.main.provider = 0;
         assert!(s.go(1));
@@ -395,10 +472,10 @@ mod tests {
     fn live_model_only_asked_when_separate() {
         let mut s = State::new(true);
         s.step = Step::Live;
-        assert!(s.last());
+        assert!(!s.last());
         assert!(s.setup().live.is_none());
         s.select(1);
-        assert_eq!(s.steps().len(), 11);
+        assert_eq!(s.steps().len(), 12);
         assert!(!s.last());
         assert!(s.go(1));
         assert_eq!(s.step, Step::LiveProvider);
@@ -407,6 +484,42 @@ mod tests {
         s.select(1);
         assert_eq!((s.main.provider, s.other.provider), (0, 2));
         assert!(s.setup().live.is_some());
+    }
+    #[test]
+    fn search_choice_follows_model_support() {
+        let mut s = State::new(true);
+        // DeepSeek 自带搜索：默认用模型自带的，是最后一步
+        s.main = Slot { provider: 0, applied: Some(0), base: PROVIDERS[0].base.into(), model: "deepseek-flash".into(), key: "k".into() };
+        s.step = Step::Live;
+        assert!(s.go(1));
+        assert_eq!((s.step, s.search), (Step::Search, SEARCH_MODEL));
+        assert!(s.last());
+        assert_eq!(s.setup().search.unwrap().mode, SearchMode::Model);
+        // 换成 Kimi（不自带搜索）：默认不搜，上下选会跳过第一项
+        let kimi = PROVIDERS.iter().position(|p| p.label == "Kimi").unwrap();
+        s.main = Slot { provider: kimi, applied: Some(kimi), base: PROVIDERS[kimi].base.into(), model: "m".into(), key: "k".into() };
+        s.search_chosen = false;
+        s.step = Step::Live;
+        assert!(s.go(1));
+        assert_eq!(s.search, SEARCH_OFF);
+        s.select(1);
+        assert_eq!(s.search, SEARCH_SERVICE);
+        s.select(-1);
+        assert_eq!(s.search, SEARCH_OFF);
+        // 另配服务：多两步，选 DeepSeek 搜索接口
+        s.select(-1);
+        assert_eq!(s.search, SEARCH_SERVICE);
+        assert_eq!(s.steps().len(), 11);
+        assert!(s.go(1));
+        s.select(-1);
+        assert_eq!(SEARCH_SERVICES[s.service].0, "deepseek");
+        assert!(s.go(1));
+        assert_eq!(s.step, Step::SearchKey);
+        s.search_key = " sk ".into();
+        let search = s.setup().search.unwrap();
+        assert_eq!((search.mode, search.service.as_str(), search.key.as_str()), (SearchMode::Service, "deepseek", "sk"));
+        // 新加的几家不设推理强度
+        assert!(s.setup().main.effort.is_empty());
     }
     #[test]
     fn worker_defaults_to_main_with_medium_effort() {
@@ -442,6 +555,7 @@ mod tests {
         let mut p = State::new(false);
         p.prefill(&home);
         assert!(p.prefilled);
+        assert_eq!((p.search, p.search_chosen), (SEARCH_MODEL, true));
         assert_eq!((p.name.as_str(), p.call.as_str(), p.style), ("阿灵", "老板", 1));
         assert_eq!((p.main.provider, p.main.model.as_str(), p.main.key.as_str()), (0, "deepseek-flash", "k1"));
         assert_eq!((p.worker, p.sub.provider, p.sub.model.as_str(), p.sub.key.as_str(), p.live), (1, 1, "gpt-6.2-sol", "k2", 0));

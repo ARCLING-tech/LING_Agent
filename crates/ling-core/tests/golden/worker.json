@@ -227,7 +227,7 @@
     "type": "function"
   },
   {
-    "description": "按关键词搜索互联网，返回摘要与来源网址",
+    "description": "联网搜索：按关键词搜互联网，返回要点和来源网址。问天气、新闻、价格、最新消息这类要查的，自己搜一下再答",
     "name": "web_search",
     "parameters": {
       "additionalProperties": false,

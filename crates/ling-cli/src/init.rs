@@ -26,6 +26,15 @@ pub struct Setup {
     pub worker: Option<Backend>,
     /// Computer Live 另配的模型；None = 和主模型一样
     pub live: Option<Backend>,
+    /// 联网搜索怎么做；None = 不改原来的设置（命令行设置不问这一项）
+    pub search: Option<SearchSetup>,
+}
+
+/// 联网搜索的答案：用模型自带的、另配搜索服务（带密钥）、或不搜
+pub struct SearchSetup {
+    pub mode: ling_store::SearchMode,
+    pub service: String,
+    pub key: String,
 }
 
 pub fn style_text(style: &str) -> Result<&'static str> {
@@ -39,6 +48,7 @@ pub fn style_text(style: &str) -> Result<&'static str> {
 
 const LIVE_KEY: &str = "secrets/live-api";
 const WORKER_KEY: &str = "secrets/worker-api";
+const SEARCH_KEY: &str = "secrets/search-api";
 
 fn paths(home: &Path) -> [std::path::PathBuf; 4] {
     [home.join("profile/identity.md"), home.join("profile/owner.md"), home.join("config.toml"), home.join("secrets/model-api")]
@@ -95,6 +105,7 @@ pub async fn run(home: &Path, args: &[String]) -> Result<()> {
         key_env,
         worker: None,
         live: None,
+        search: None,
     };
     save(home, &setup, force)?;
     println!("已保存档案和配置。直接运行 ling 开始聊天。");
@@ -102,7 +113,7 @@ pub async fn run(home: &Path, args: &[String]) -> Result<()> {
 }
 
 pub fn save(home: &Path, setup: &Setup, force: bool) -> Result<()> {
-    let Setup { name, call, style, main, channels, key_env, worker, live } = setup;
+    let Setup { name, call, style, main, channels, key_env, worker, live, search } = setup;
     let Backend { kind, base_url, model, effort, key } = main;
     for value in [name, call] {
         ensure!(!value.trim().is_empty() && !value.chars().any(char::is_control) && value != "---", "名字和称呼请使用非空的单行文字");
@@ -155,6 +166,21 @@ pub fn save(home: &Path, setup: &Setup, force: bool) -> Result<()> {
         config.providers.push(backend);
         config.models.live = Some(Model { provider: Some("live".into()), model: b.model.trim().into(), effort: b.effort.clone() });
     }
+    // 另配搜索服务时密钥单独存一个文件；这次没问搜索就不动它
+    let mut search_key_text: Option<Option<&str>> = None;
+    if let Some(choice) = search {
+        search_key_text = Some(None);
+        let mut next = ling_store::Search::default();
+        next.mode = choice.mode;
+        if choice.mode == ling_store::SearchMode::Service {
+            ensure!(ling_store::SEARCH_SERVICES.iter().any(|(id, ..)| *id == choice.service), "未知的搜索服务 {}", choice.service);
+            ensure!(!choice.key.trim().is_empty(), "请填写搜索服务的密钥");
+            next.service = choice.service.clone();
+            next.key_file = Some(SEARCH_KEY.into());
+            search_key_text = Some(Some(choice.key.trim()));
+        }
+        config.search = next;
+    }
     fs::create_dir_all(home)?;
     let lock = home.join(".init-lock");
     let _opened = fs::OpenOptions::new().write(true).create_new(true).open(&lock).context("另一个初始化正在运行，或上次初始化未清理锁")?;
@@ -180,6 +206,12 @@ pub fn save(home: &Path, setup: &Setup, force: bool) -> Result<()> {
     match live.as_ref().map(|b| b.key.trim()).filter(|k| !k.is_empty()) {
         Some(k) => { fs::create_dir_all(home.join("secrets"))?; private_write(&live_key, k.as_bytes())?; }
         None => if live_key.exists() { fs::remove_file(&live_key)?; },
+    }
+    let search_key = home.join(SEARCH_KEY);
+    match search_key_text {
+        Some(Some(k)) => { fs::create_dir_all(home.join("secrets"))?; private_write(&search_key, k.as_bytes())?; }
+        Some(None) => if search_key.exists() { fs::remove_file(&search_key)?; },
+        None => {}
     }
     let address = "和用户说话时称呼「{{owner.call}}」。";
     private_write(&identity, format!("---\nname: {name}\n---\n你是 {{{{name}}}}，一位个人助理。{address}{style}\n").as_bytes())?;

@@ -199,6 +199,60 @@ impl Backend {
     }
 }
 
+/// 联网搜索怎么做（引导页「搜索」一步写这里）
+#[derive(Clone, Copy, Default, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchMode {
+    /// 用子模型（不支持时用主模型）那家服务自带的搜索
+    #[default]
+    Model,
+    /// 另配一个搜索服务（博查、Tavily、Brave、DeepSeek 搜索接口）
+    Service,
+    /// 不联网搜索
+    Off,
+}
+/// 另配搜索服务时可选的几家：(配置名, 显示名, 说明, 去哪拿密钥)
+pub const SEARCH_SERVICES: [(&str, &str, &str, &str); 4] = [
+    ("bocha", "博查", "国内服务，中文结果好", "在 open.bochaai.com 注册后创建 API Key"),
+    ("tavily", "Tavily", "为 AI 设计的搜索，有免费额度", "在 app.tavily.com 注册后创建 API Key"),
+    ("brave", "Brave Search", "独立索引，结果偏英文", "在 api-dashboard.search.brave.com 订阅后创建 API Key"),
+    ("deepseek", "DeepSeek 搜索接口", "按次计费，可用 DeepSeek 的密钥", "在 platform.deepseek.com 的「API Keys」里创建"),
+];
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Search {
+    pub mode: SearchMode,
+    /// mode = service 时用哪家，见 SEARCH_SERVICES
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub service: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub api_key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_file: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_env: Option<String>,
+    #[serde(skip)]
+    file_key: String,
+}
+impl Search {
+    pub fn is_default(&self) -> bool { self == &Self::default() }
+    pub fn key(&self) -> &str {
+        if self.key_file.is_some() || self.key_env.is_some() { &self.file_key } else { &self.api_key }
+    }
+    fn load_key(&mut self, home: &Path) -> Result<()> {
+        if self.mode != SearchMode::Service { return Ok(()); }
+        ensure!(SEARCH_SERVICES.iter().any(|(id, ..)| *id == self.service), "search.service 只能是 bocha、tavily、brave、deepseek");
+        if let Some(var) = &self.key_env {
+            self.file_key = std::env::var(var).map_err(|_| anyhow::anyhow!("请设置搜索服务的环境变量 {var}"))?.trim().into();
+        }
+        if let Some(path) = &self.key_file {
+            self.file_key = std::fs::read_to_string(home.join(path)).context("无法读取搜索服务密钥文件")?.trim().into();
+        }
+        ensure!(!self.key().is_empty(), "搜索服务 {} 缺少密钥", self.service);
+        Ok(())
+    }
+}
+
 impl Config {
     pub(crate) fn validate_providers(&mut self, home: &Path) -> Result<()> {
         let mut names = std::collections::HashSet::new();
@@ -249,6 +303,7 @@ impl Config {
         if let Some(fallback) = &self.models.fallback {
             ensure!(fallback.provider.is_some() && !fallback.model.trim().is_empty(), "备用模型需填写 provider 和 model");
         }
+        self.search.load_key(home)?;
         Ok(())
     }
     pub fn backends(&self) -> Vec<Backend> {

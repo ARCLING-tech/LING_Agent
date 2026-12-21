@@ -195,6 +195,23 @@
     "type": "function"
   },
   {
+    "description": "联网搜索：按关键词搜互联网，返回要点和来源网址。问天气、新闻、价格、最新消息这类要查的，自己搜一下再答",
+    "name": "web_search",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "type": "function"
+  },
+  {
     "description": "创建定时任务（存盘，重启后还在）。到点时 prompt 会作为一条系统消息交给你处理。",
     "name": "schedule_create",
     "parameters": {

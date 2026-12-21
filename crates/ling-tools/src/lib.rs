@@ -362,7 +362,7 @@ pub fn definitions() -> Vec<Value> {
         #[cfg(feature="computer-use")]
         browser::definition(),
         spec("secret_list","查看密码库里存了哪些密码（只给名字和备注，不给值）。填写时写 {{secret:名字}}，browser、computer_use、shell 执行时自动换成真实值",json!({}),&[]),
-        spec("web_search","按关键词搜索互联网，返回摘要与来源网址",json!({"query":s}),&["query"]),
+        web_search_definition(),
         spec("web_fetch","抓取网页并转成纯文本，保留链接",json!({"url":s}),&["url"]),
         view_image_definition(),
         spec("generate_image","用 GPT 生成一张图片（要等一两分钟）。给 image_paths 就是照着这些图改。生成的图存进 LingFiles/Output，返回路径并让你看到。",json!({"prompt":{"type":"string","description":"画什么：主体、风格、构图、颜色、要写的字，写具体"},"image_paths":{"type":"array","items":{"type":"string"},"description":"可选，要照着改的图片绝对路径，最多 5 张"}}),&["prompt"]),
@@ -370,6 +370,9 @@ pub fn definitions() -> Vec<Value> {
         spec("ask_user","向 {{owner.call}} 提问（经 LING 转达）并等待回答。用于：缺少必要信息；要短信或邮箱验证码；要 {{owner.call}} 扫二维码；要 {{owner.call}} 认图形验证码；要 {{owner.call}} 手动接管电脑过滑块等验证。问题要短。",json!({"question":s,"image_path":{"type":"string","description":"要一起给 {{owner.call}} 看的图片文件绝对路径（验证码、二维码截图）"}}),&["question"]),
         spec("sleep","等待若干秒",json!({"seconds":{"type":"number"}}),&["seconds"]),
     ]
+}
+fn web_search_definition() -> Value {
+    spec("web_search","联网搜索：按关键词搜互联网，返回要点和来源网址。问天气、新闻、价格、最新消息这类要查的，自己搜一下再答",json!({"query":{"type":"string"}}),&["query"])
 }
 fn view_image_definition() -> Value {
     spec("view_image","打开本机一张图片自己看（PNG、JPEG、GIF、WebP，最大 20 MB）。",json!({"path":{"type":"string","description":"图片的绝对路径"}}),&["path"])
@@ -408,6 +411,7 @@ pub fn front_definitions()->Vec<Value> {
         spec("secret_delete","从密码库删掉一个密码",json!({"name":s("名字")}),&["name"]),
         spec("list_tasks","列出进行中和最近完成的任务",json!({}),&[]),
         view_image_definition(),
+        web_search_definition(),
         spec("schedule_create","创建定时任务（存盘，重启后还在）。到点时 prompt 会作为一条系统消息交给你处理。",json!({"cron":s("五段 cron：分 时 日 月 星期，本地时区，星期日是 0；一次性提醒要填具体的日和月，如 30 15 8 12 *"),"prompt":s("到点时你要做的事，如「提醒 {{owner.call}} 15:00 开会」"),"recurring":b("true 每次都跑；false 只跑一次，跑完自动删除"),"ignore_quiet_hours":b("{{owner.call}} 明确要在安静时间（23:30～07:30）提醒时设 true")}),&["cron","prompt"]),
         spec("schedule_list","列出所有定时任务",json!({}),&[]),
         spec("schedule_delete","删除一个定时任务",json!({"id":s("定时任务编号，如 s3")}),&["id"]),
@@ -476,12 +480,12 @@ mod tests {
     }
 
     #[test]
-    fn search_is_a_worker_function_only() {
+    fn search_is_available_to_front_and_worker() {
         let tools=definitions();
         let search=tools.iter().find(|tool|tool["name"]=="web_search").unwrap();
         assert_eq!(search["type"],"function");
         assert_eq!(search["parameters"]["required"],json!(["query"]));
-        assert!(!front_definitions().iter().any(|tool|tool["name"]=="web_search"));
+        assert!(front_definitions().iter().any(|tool|tool["name"]=="web_search"));
     }
 
     #[tokio::test]

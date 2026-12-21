@@ -30,6 +30,8 @@ pub struct Config {
     #[serde(skip_serializing_if = "Voice::is_default")]
     pub voice: Voice,
     pub chatgpt: ChatGpt,
+    #[serde(skip_serializing_if = "Search::is_default")]
+    pub search: Search,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -96,7 +98,7 @@ impl Remote {
 pub struct Voice { #[serde(skip_serializing_if = "String::is_empty")] pub models_dir: String }
 impl Voice { fn is_default(&self) -> bool { self.models_dir.is_empty() } }
 
-impl Default for Config { fn default() -> Self { Self { modules: Modules::default(), providers: Vec::new(), remote: Remote::default(), fallback_channel: None, models: Models::default(), daemon: Daemon::default(), tasks: Tasks::default(), schedule: Schedule::default(), workers: Workers::default(), voice: Voice::default(), chatgpt: ChatGpt::default() } } }
+impl Default for Config { fn default() -> Self { Self { modules: Modules::default(), providers: Vec::new(), remote: Remote::default(), fallback_channel: None, models: Models::default(), daemon: Daemon::default(), tasks: Tasks::default(), schedule: Schedule::default(), workers: Workers::default(), voice: Voice::default(), chatgpt: ChatGpt::default(), search: Search::default() } } }
 
 /// LING 处理的所有文件统一放这里：收到的、下载、生成、临时、保留。
 /// 正式数据目录 ~/.ling 对应 ~/LingFiles；别的数据目录（测试）用它里面的 LingFiles；LING_FILES 可直接指定。

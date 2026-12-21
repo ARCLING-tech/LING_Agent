@@ -326,7 +326,7 @@ impl Agent {
                 } else { Err(anyhow::anyhow!("只能向当前已绑定的本人社交私聊发图")) }
             }
             Ok(args) if name=="generate_image" && !self.tools.is_front() => self.generate_image(&args,cancel).await,
-            Ok(args) if name=="web_search" && !self.tools.is_front() => {
+            Ok(args) if name=="web_search" => {
                 match args["query"].as_str() {
                     Some(query) => self.client.search_web(query,cancel).await.map(Value::String).map_err(Into::into),
                     None => Err(anyhow::anyhow!("缺少搜索词 query")),
